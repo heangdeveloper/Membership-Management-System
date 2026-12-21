@@ -1,0 +1,2285 @@
+/* ============================================================
+   app.js — UI, state and flows. Depends on permissions.js + data.js.
+   ============================================================ */
+(() => {
+'use strict';
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const show = s => s ? new Date(s + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const showT = iso => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const money = n => '$' + Number(n).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 });
+const round2 = n => Math.round(n * 100) / 100;
+const hue = s => [...String(s)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7);
+const initials = n => n.split(/\s+/).map(w => w[0]).slice(0, 2).join('').toUpperCase();
+const avatar = m => m.photo ? `<span class="av"><img src="${m.photo}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:0"></span>`
+  : `<span class="av" style="background:hsl(${hue(m.name)} 55% 90%);color:hsl(${hue(m.name)} 60% 22%)" aria-hidden="true">${esc(initials(m.name))}</span>`;
+const badge = (s, label) => `<span class="badge b-${s}">${esc(label || s)}</span>`;
+const opts = (arr, sel) => arr.map(([v, l]) => `<option value="${esc(v)}" ${v === sel ? 'selected' : ''}>${esc(l)}</option>`).join('');
+const ago = iso => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.floor(m / 60) + ' h ago' : Math.floor(m / 1440) + ' d ago'; };
+const dur = ms => { const m = Math.max(1, Math.round(ms / 60000)); return m >= 60 ? Math.floor(m / 60) + 'h ' + String(m % 60).padStart(2, '0') + 'm' : m + ' min'; };
+
+const IC = {
+  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
+  home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/>', userplus: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.6 3-6 7-6s7 2.4 7 6M19 8v6M16 11h6"/>',
+  card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>', receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.6 3-6 7-6s7 2.4 7 6"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2.2.6 4 2.4 4 5.5"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>', snow: '<path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  pin: '<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>', ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', left: '<path d="M15 18l-6-6 6-6"/>', right: '<path d="M9 18l6-6-6-6"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/>', sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>', arrowl: '<path d="m12 19-7-7 7-7M19 12H5"/>', nfc: '<path d="M6 8.3a8 8 0 0 1 0 7.4M10 6.3a12 12 0 0 1 0 11.4M14 4.3a16 16 0 0 1 0 15.4M18 2.5a19 19 0 0 1 0 19"/>', phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>', sliders: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', moon: '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>', monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', chev: '<path d="M9 6l6 6-6 6"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', login: '<path d="M10 17l5-5-5-5M15 12H3M15 4h5v16h-5"/>', logout: '<path d="M14 7l-5 5 5 5M9 12h12M9 4H4v16h5"/>', upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'
+};
+const ico = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
+
+/* deterministic QR-style pattern (illustrative, not scannable) */
+function qrSvg(text, cls = 'qr') {
+  let h = 2166136261; for (const c of text) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  const N = 25; let s = (h >>> 0) || 1; const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
+  const ring = (x, y) => x === 0 || y === 0 || x === 6 || y === 6 || (x >= 2 && x <= 4 && y >= 2 && y <= 4);
+  const corners = [[0, 0], [N - 7, 0], [0, N - 7]]; let r = '';
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let on = null;
+    for (const [cx, cy] of corners) { const lx = x - cx, ly = y - cy; if (lx >= -1 && lx <= 7 && ly >= -1 && ly <= 7) on = (lx < 0 || ly < 0 || lx > 6 || ly > 6) ? false : ring(lx, ly); }
+    if (on === null) on = rnd() > .5; if (on) r += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+  }
+  return `<svg class="${cls}" viewBox="-1 -1 ${N + 2} ${N + 2}" role="img" aria-label="QR code (illustrative)" fill="#111">${r}</svg>`;
+}
+
+/* ---------- state ---------- */
+let S;
+try { S = JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) { /* ignore */ }
+if (!S || !S.members || !S.notifs) S = seedState();
+else if (S.sampleV !== SAMPLE_V) { const keep = { role: S.role, me: S.me }; S = seedState(); if (keep.role) S.role = keep.role; if (keep.me) S.me = keep.me; }   // reset to the per-branch sample data
+/* ---------- plan entitlements (access rules per plan) ---------- */
+const FAC = [
+  { k: 'free', n: 'Free Weights', label: 'Free Weights (\u178a\u17bb\u17c6\u178a\u17c2\u1780)', door: 'Free-weights zone', how: 'Zone/Floor QR check-in' },
+  { k: 'machines', n: 'Powered Machines', label: 'Powered / Electric Machines (\u1798\u17c9\u17b6\u179f\u17ca\u17b8\u1793\u1794\u17d2\u179a\u17be\u1797\u17d2\u179b\u17be\u1784)', door: 'Machine zone', how: 'Machine-group entitlement check (Cardio/Cable/Smart racks)' },
+  { k: 'sauna', n: 'Steam / Sauna', label: 'Steam / Sauna (\u179f\u17d2\u1791\u17bb\u1784 / \u179f\u17ca\u17b8\u1798)', door: 'Steam / Sauna', how: 'Wet-area gate tap + session duration timer' },
+  { k: 'pool', n: 'Swimming Pool', label: 'Swimming Pool', door: 'Swimming pool', how: 'Pool gate card scan + family seat check' },
+  { k: 'courts', n: 'Tennis Courts', label: 'Tennis Courts', door: 'Tennis courts', how: 'Booking ledger + court check-in' },
+  { k: 'recovery', n: 'Recovery / Add-ons', label: 'Recovery / Add-ons (Ice bath, Locker)', door: 'Recovery lounge', how: 'Add-on SKU check in active subscription' }
+];
+const MODES = [['none', 'Not included'], ['addon', 'Add-on only'], ['optional', 'Optional (add-on)'], ['included', 'Included'], ['unlimited', 'Unlimited'], ['priority', 'Priority'], ['limited', 'Limited / quota']];
+const DOORS = ['Main entrance', ...FAC.map(f => f.door)];
+const facOfDoor = d => FAC.find(f => f.door === d) || null;
+const defaultEnt = t => { const p = (t.perks || []).join(' ').toLowerCase(); return { free: { mode: 'included' }, machines: { mode: 'none' }, sauna: { mode: 'none' }, pool: { mode: t.courts || /pool|swim/.test(p) ? 'included' : 'none' }, courts: t.courts ? { mode: 'priority', note: 'Priority booking' } : { mode: 'none' }, recovery: { mode: 'none' } }; };
+const entOf = (t, k) => { const e = (t && t.ent && t.ent[k]) || defaultEnt(t || {})[k] || { mode: 'none' }; return { mode: e.mode || 'none', limit: e.limit || null, per: e.per || 'month', note: e.note || '' }; };
+const REASON = { SUSPENDED: 'Suspended', TIER_RESTRICTED: 'Tier restricted', EXPIRED: 'Expired', FROZEN: 'Frozen', QUOTA_EXCEEDED: 'Quota exceeded' };
+const perKh = p => p === 'week' ? '\u179f\u1794\u17d2\u178f\u17b6\u17a0\u17cd' : '\u1781\u17c2';
+if (S.perms) RBAC.apply(S.perms);
+if (!S.users) { const seeded = seedState(); S.users = seeded.users; S.seq.user = seeded.seq.user; }
+if (!S.branches) { const sd = seedState(); S.club = sd.club; S.branches = sd.branches; S.seq.branch = sd.seq.branch; S.seq.room = sd.seq.room; }
+(S.branches || []).forEach(b => { if (b.id === 'B-1' && b.name === 'Riverside — Main Club') { b.name = 'Main Club - Phnom Penh'; if (b.address === 'Sisowath Quay, Phnom Penh') b.address = '#45, Street 315, Tuek Thla, Sen Sok, Phnom Penh'; } });
+if (!S.audit) { S.audit = seedState().audit; }
+if (S.brSeedV !== 2) { const sb = seedState().branches.find(b => b.id === 'B-2'), have = S.branches.find(b => /battambang/i.test(b.name + ' ' + b.address)); if (sb) { sb.rooms.forEach(r => { r.id = 'R-' + (S.seq.room++); }); if (have) have.rooms = sb.rooms; else { sb.id = 'B-' + (S.seq.branch++); S.branches.push(sb); } } S.brSeedV = 2; }
+if (S.accessSeedV !== 2) { const sd = seedState(); S.visits = sd.visits; S.overrides = sd.overrides; S.seq.override = sd.seq.override; S.tiers.forEach(t => { const st = sd.tiers.find(x => x.name === t.name); t.ent = st ? st.ent : defaultEnt(t); t.courts = entOf(t, 'courts').mode !== 'none' && entOf(t, 'courts').mode !== 'addon'; }); S.members.forEach(m => { if (m.access) m.access = [...new Set(m.access.map(a => (FAC.find(f => f.n.toLowerCase() === String(a).toLowerCase()) || {}).n).filter(Boolean))]; }); S.accessSeedV = 2; }
+S.overrides = S.overrides || [];
+S.freezes.forEach(f => { if (f.status === 'APPROVED' && !f.approvedBy) { f.approvedBy = 'Sreymom Ek'; f.approvedAt = f.approvedAt || f.at; } });
+if (S.fzSeedV !== 1) { if (!S.freezes.some(f => f.id === 'FR-100')) { const x = seedState().freezes.find(f => f.id === 'FR-100'); if (x) S.freezes.push(x); } S.fzSeedV = 1; }
+S.tiers.forEach(t => { if (!t.ent) t.ent = defaultEnt(t); });
+S.visits.forEach(v => { if (!v.door) v.door = 'Main entrance'; if (v.type === 'DENIED' && !v.reason) v.reason = v.note || 'UNKNOWN'; });
+if (S.classSeedV !== 2) { S.sessions = seedState().sessions; S.seq.session = seedState().seq.session; S.classSeedV = 2; }
+if (S.promoSeedV !== 2) { S.promos = [...seedState().promos, ...S.promos.filter(p => !['PR-1', 'PR-2', 'PR-3', 'PR-4'].includes(p.id))]; S.promoSeedV = 2; }
+S.promos.forEach(p => { if (!p.plans) p.plans = (p.plan && p.plan !== 'all') ? [p.plan] : []; delete p.plan; p.term = 'any'; if (p.used == null) p.used = S.receipts.filter(r => r.promoCode === p.code).length; if (p.limit === undefined) p.limit = null; });
+S.users.forEach(u => { if (!u.uid) u.uid = (u.email || u.name).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, ''); });
+const save = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+
+/* ---------- preferences (language, theme, profile photos) ---------- */
+const PREF_KEY = 'riverside-mms-prefs';
+let prefs = { lang: 'en', theme: 'system', accent: 'default', customAccent: '#0d9488', photos: {}, collapsed: false, notify: { toast: true, off: {} } };
+try { Object.assign(prefs, JSON.parse(localStorage.getItem(PREF_KEY)) || {}); } catch (e) { /* ignore */ }
+const savePrefs = () => { try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) { /* ignore */ } };
+const KM = { 'Dashboard': 'ផ្ទាំងគ្រប់គ្រង', 'User & access': 'អ្នកប្រើប្រាស់ និងសិទ្ធិ', 'Onboarding & checkout': 'ចុះឈ្មោះ និងទូទាត់', 'Card check-in / out': 'ស្កេនកាតចូល/ចេញ', 'Members': 'សមាជិក', 'Classes': 'ថ្នាក់រៀន', 'My classes': 'ថ្នាក់របស់ខ្ញុំ', 'Receipts & income': 'បង្កាន់ដៃ និងចំណូល', 'Income': 'ចំណូល', 'Member': 'សមាជិក', 'Plans & promos': 'គម្រោង និងប្រូម៉ូសិន', 'RBAC matrix': 'តារាងសិទ្ធិ',
+  'Overview': 'ទិដ្ឋភាពទូទៅ', 'Front desk': 'ផ្នែកទទួលភ្ញៀវ', 'Manage': 'គ្រប់គ្រង', 'Report': 'របាយការណ៍', 'Administration': 'រដ្ឋបាល',
+  'Admin': 'អ្នកគ្រប់គ្រង', 'Front Desk': 'បុគ្គលិកទទួលភ្ញៀវ', 'Coach': 'គ្រូបង្វឹក', 'Settings': 'ការកំណត់', 'Language': 'ភាសា', 'Theme': 'រចនាប័ទ្ម', 'Accent color': 'ពណ៌សំខាន់', 'Log out': 'ចាកចេញ', 'Light': 'ភ្លឺ', 'Dark': 'ងងឹត', 'System': 'ប្រព័ន្ធ',
+  'Demo role': 'តួនាទីសាកល្បង', 'Notifications': 'ការជូនដំណឹង', 'Mark all read': 'សម្គាល់ថាបានអានទាំងអស់', 'Riverside Sports Club': 'ក្លឹបកីឡារីវើរសាយ' };
+const tr = k => (prefs.lang === 'km' && KM[k]) || k;
+if (window.I18N) I18N.add(KM);
+const ACCENTS = { default: ['Default', null], blue: ['Blue', '#2563eb'], indigo: ['Indigo', '#4f46e5'], violet: ['Violet', '#7c3aed'], rose: ['Rose', '#e11d48'], orange: ['Orange', '#ea580c'], green: ['Green', '#16a34a'], teal: ['Teal', '#0d9488'] };
+const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const mixHex = (h, w, t) => '#' + hexRgb(h).map(c => Math.round(c + (w - c) * t).toString(16).padStart(2, '0')).join('');
+const onColor = h => { const [r, g, b] = hexRgb(h); return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#18181b' : '#fff'; };
+function applyAccent(dark) {
+  const st = document.documentElement.style, vars = ['--primary', '--primary-foreground', '--accent', '--accent-dark', '--accent-soft', '--ring'];
+  const base = prefs.accent === 'custom' ? prefs.customAccent : (ACCENTS[prefs.accent] || [])[1];
+  if (!base || !/^#[0-9a-f]{6}$/i.test(base)) { vars.forEach(v => st.removeProperty(v)); return; }
+  const main = dark ? mixHex(base, 255, .25) : base;
+  st.setProperty('--primary', main); st.setProperty('--accent', main);
+  st.setProperty('--primary-foreground', onColor(main));
+  st.setProperty('--accent-dark', dark ? mixHex(base, 255, .4) : mixHex(base, 0, .18));
+  st.setProperty('--accent-soft', dark ? mixHex(base, 0, .7) : mixHex(base, 255, .9));
+  st.setProperty('--ring', `rgba(${hexRgb(base).join(', ')}, .35)`);
+}
+function applyTheme() {
+  const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  applyAccent(dark);
+  document.documentElement.lang = prefs.lang === 'km' ? 'km' : 'en';
+  if (window.I18N) I18N.set(prefs.lang);
+}
+applyTheme();
+if (window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (prefs.theme === 'system') applyTheme(); });
+const isDesktop = () => window.matchMedia && matchMedia('(min-width: 1024px)').matches;
+const applyCollapsed = () => { const a = document.querySelector('.app'); if (a) a.classList.toggle('collapsed', !!prefs.collapsed); };
+const userAvatar = role => { const r = RBAC.ROLES[role], ph = prefs.photos[role]; return ph ? `<img src="${ph}" alt="">` : esc(initials(r.user)); };
+
+const primaryBranch = () => S.branches.find(b => b.primary) || S.branches[0] || {};
+const branchName = id => { const b = S.branches.find(x => x.id === id); return b ? b.name : '\u2014'; };
+const tierAt = (t, bid) => !t || !t.branch || t.branch === bid;
+const myUser = () => S.users.find(u => u.id === S.me) || S.users.find(u => u.name === RBAC.ROLES[S.role].user);
+/* Front Desk and Coach only work in their own branch; Admin sees every branch */
+const myBranch = () => { if (S.role === 'admin') return ''; const u = myUser(); return (u && u.branch) || ''; };
+const inBr = bid => { const b = myBranch(); return !b || (bid || primaryBranch().id) === b; };
+const mInScope = m => inBr(main(m).branch);
+const roomBranch = name => { const b = S.branches.find(x => x.rooms.some(r => r.name === name)); return b ? b.id : ''; };
+const sInScope = x => !myBranch() || roomBranch(x.loc) === myBranch();
+const MEMS = () => S.members.filter(mInScope);
+const RCP = () => S.receipts.filter(r => inBr(r.branch));
+const VIS = () => S.visits.filter(v => { const m = S.members.find(x => x.id === v.memberId); return !m || mInScope(m); });
+const FRZ = () => S.freezes.filter(f => { const m = S.members.find(x => x.id === f.memberId); return !m || mInScope(m); });
+const fixUsers = () => S.users.forEach(u => { if (u.branch === undefined) u.branch = u.role === 'admin' ? '' : primaryBranch().id; });
+fixUsers();
+if (S.me === undefined) { const u0 = S.users.find(x => x.name === RBAC.ROLES[S.role].user); S.me = u0 ? u0.id : ''; }
+{ const u0 = S.users.find(x => x.id === S.me); if (!u0 || u0.status !== 'ACTIVE') S.me = ''; else { S.role = u0.role; RBAC.ROLES[u0.role].user = u0.name; } }
+const branchOpts = (cur, allLabel) => (allLabel ? `<option value="" ${cur ? '' : 'selected'}>${allLabel}</option>` : '') + S.branches.filter(b => !myBranch() || b.id === myBranch()).map(b => `<option value="${b.id}" ${cur === b.id ? 'selected' : ''}>${String(b.name).replace(/&/g, '&amp;').replace(/</g, '&lt;')}</option>`).join('');
+const freshOb = (x = {}) => Object.assign({ mode: 'new', branch: myBranch() || primaryBranch().id, name: '', phone: '', contact: '', idNo: '', photo: null, deps: [], plan: 'Gold Family', term: 'Yearly', member: '', promo: '', disc: 'none', custom: '', reason: '', method: 'KHQR', tendered: '' }, x);
+const ui = { tab: RBAC.firstTab(S.role), q: '', modal: null, kiosk: null, ob: freshOb(), obErr: [], done: null, drawer: null, notifOpen: false, profileOpen: false, sub: null, signedOut: !S.me, live: true, focus: false };
+
+const member = id => S.members.find(m => m.id === id);
+const main = m => (m.parentId ? member(m.parentId) : m);
+const tier = n => S.tiers.find(t => t.name === n);
+const memBranch = m => main(m).branch || primaryBranch().id;
+const deps = id => S.members.filter(m => m.parentId === id);
+const session = id => S.sessions.find(s => s.id === id);
+const status = m => { const e = main(m); return e.suspended ? 'SUSPENDED' : e.frozen ? 'FROZEN' : (e.expiry < TODAY ? 'EXPIRED' : 'ACTIVE'); };
+const price = (t, term) => tier(t)[term === 'Yearly' ? 'yearly' : 'monthly'];
+const can = a => RBAC.can(S.role, a);
+const isToday = iso => iso.slice(0, 10) === TODAY || fmtISO(new Date(iso)) === TODAY;
+const inside = () => MEMS().filter(m => m.inside);
+const visitsToday = () => VIS().filter(v => v.type === 'IN' && isToday(v.t)).length;
+const applicablePromos = (plan, term) => S.promos.filter(p => p.active && !(p.limit != null && (p.used || 0) >= p.limit) && p.start <= TODAY && p.end >= TODAY && (!p.plans.length || p.plans.includes(plan)) && (p.term === 'any' || p.term === term));
+const planLabel = p => (p.plans && p.plans.length) ? p.plans.join(', ') : 'All plans';
+const promoText = p => (p.type === 'percent' ? `−${p.value}%` : `−${money(p.value)}`);
+
+/* disable + tooltip when the role lacks the permission */
+const gate = (action, html) => can(action) ? html
+  : `<span class="tip" data-tip="${esc(RBAC.needAction(action))}">${html.replace(/^<button/, '<button disabled aria-disabled="true"')}</span>`;
+
+/* like gate(), but an action the role cannot use is left out instead of shown disabled */
+const gateH = (action, html) => can(action) ? html : '';
+
+function toast(msg, type = 'ok') {
+  const el = document.createElement('div'), ms = type === 'err' ? 6000 : 4200;
+  el.className = 'toast ' + type; el.setAttribute('role', type === 'err' ? 'alert' : 'status'); el.style.setProperty('--ms', ms + 'ms');
+  el.innerHTML = `<span class="t-ic">${ico(type === 'ok' ? 'check' : type === 'err' ? 'alert' : 'info')}</span><div class="t-body"><b class="t-title">${type === 'ok' ? 'Success' : type === 'err' ? 'Something went wrong' : 'Notice'}</b><div class="t-msg">${esc(msg)}</div></div><button type="button" class="t-x" aria-label="Dismiss">${ico('x')}</button><i class="t-bar"></i>`;
+  const box = $('#toasts'), kill = () => { if (!el.isConnected) return; el.classList.add('out'); setTimeout(() => el.remove(), 180); };
+  el.querySelector('.t-x').addEventListener('click', kill);
+  box.appendChild(el); while (box.children.length > 4) box.firstElementChild.remove();
+  setTimeout(kill, ms);
+}
+
+/* ---------- notifications ---------- */
+const NICON = { class: 'cal', user: 'users', payment: 'receipt', promo: 'tag', checkin: 'login', checkout: 'logout', alert: 'alert', freeze: 'snow' };
+/* Who sees which notification:
+   Front Desk -> every type they are allowed, but only for their own branch.
+   Admin      -> only requests that need a decision (freeze requests), any branch.
+   Coach      -> only check-in / check-out of members they have coached, at their branch. */
+const coachTrained = () => { const me = RBAC.ROLES.coach.user, ids = new Set(); S.sessions.forEach(x => { if (x.coach === me) x.booked.forEach(i => ids.add(i)); }); return ids; };
+function notifVisible(n) {
+  if (!RBAC.sees(S.role, n.type)) return false;
+  if (S.role === 'admin') return n.type === 'freeze' && /requested/i.test(n.title);
+  if (n.branch && !inBr(n.branch)) return false;
+  if (S.role === 'coach') {
+    if (n.type === 'class') return n.coach === RBAC.ROLES.coach.user || n.from === RBAC.ROLES.coach.user;
+    const mid = n.mid || (S.members.find(m => n.body && n.body.startsWith(m.name)) || {}).id, m = mid && member(mid);
+    if (!m) return false;
+    const t = coachTrained(); return t.has(m.id) || t.has(main(m).id);
+  }
+  return true;
+}
+const visibleNotifs = () => S.notifs.filter(notifVisible);
+const AUDIT_CAT = { class: 'Classes', payment: 'Payments', promo: 'Plans & promos', checkin: 'Check-in', checkout: 'Check-in', freeze: 'Members', user: 'Access', alert: 'System', plan: 'Plans & promos' };
+function audit(cat, title, body, actor, diff) {
+  const r = RBAC.ROLES[S.role]; S.seq.audit = (S.seq.audit || 100) + 1;
+  S.audit.unshift({ id: 'A' + S.seq.audit, at: new Date().toISOString(), actor: actor || r.user, role: actor ? 'system' : S.role, cat, title, body, diff });
+  S.audit = S.audit.slice(0, 300);
+}
+function notify(type, title, body, bid, mid) {
+  const cat = /branch|room|club/i.test(title) ? 'Club' : /\bplan\b/i.test(title) ? 'Plans & promos' : (AUDIT_CAT[type] || 'System');
+  if (type !== 'checkin' && type !== 'checkout' && title !== 'Entry denied') audit(cat, title, body); // member card taps are not staff actions: not audited
+  const nn = { id: 'N' + (S.seq.notif++), type, title, body, branch: bid || '', mid: mid || '', t: new Date().toISOString(), read: false };
+  S.notifs.unshift(nn);
+  S.notifs = S.notifs.slice(0, 60);
+  if (notifVisible(nn) && nfToastOn(type)) toast(`${title} — ${body}`, type === 'alert' ? 'err' : 'info');
+}
+function renderBell() {
+  const list = visibleNotifs(), unread = list.filter(n => !n.read).length, shown = Math.min(list.length, ui.notifShown || 5), left = list.length - shown;
+  $('#notif').innerHTML = `<button class="bell" data-act="toggleNotif" aria-haspopup="true" aria-expanded="${ui.notifOpen}" aria-label="Notifications, ${unread} unread">${ico('bell')}${unread ? `<span class="count">${unread > 9 ? '9+' : unread}</span>` : ''}</button>
+    ${ui.notifOpen ? `<div class="notif-panel" role="dialog" aria-label="Notification center"><div class="notif-head"><b>${esc(tr('Notifications'))}${unread ? `<span class="notif-n">${unread}</span>` : ''}</b><button class="btn small" data-act="readAll" ${unread ? '' : 'disabled'}>${esc(tr('Mark all read'))}</button></div>
+    <div class="notif-list">${list.slice(0, shown).map(n => `<button class="notif-item ${n.read ? 'read' : 'unread'}" data-act="readOne" data-id="${n.id}"><span class="nicon ${n.type}">${ico(NICON[n.type])}</span><span class="nbody"><span class="ntitle">${esc(n.title)}</span><span class="ntext">${esc(n.body)}</span><span class="ntime">${ago(n.t)}</span></span><span class="dot" aria-hidden="true"></span></button>`).join('') || `<div class="notif-empty">${ico('bell')}<b>You're all caught up</b><span>No notifications for your role.</span></div>`}</div>${left > 0 ? `<div class="notif-foot"><button type="button" class="btn small" data-act="notifMore">Load more</button></div>` : ''}</div>` : ''}`;
+}
+
+/* ---------- chrome ---------- */
+function renderNav() {
+  $('#side').innerHTML = `
+    <div class="brand"><div class="logo" aria-hidden="true">R</div><div><b>Riverside Sports Club</b><span>Membership · Phnom Penh</span></div></div>
+    <nav aria-label="Sections">
+    ${[...new Set(RBAC.TABS.filter(t => RBAC.tabAllowed(S.role, t.id)).map(t => t.group))].map(grp => `<div class="nav-group" role="group" aria-label="${esc(grp)}"><div class="nav-label">${esc(tr(grp))}</div>${RBAC.TABS.filter(t => t.group === grp && RBAC.tabAllowed(S.role, t.id)).map(t => {
+      const ok = RBAC.tabAllowed(S.role, t.id);
+      const btn = `<button class="nav-item ${ui.tab === t.id ? 'on' : ''}" title="${esc(tr(t.label))}" data-act="${ok ? 'tab' : 'locked'}" data-id="${t.id}" ${ui.tab === t.id ? 'aria-current="page"' : ''} ${ok ? '' : 'aria-disabled="true"'}>${ico(t.icon)}<span>${esc(tr(t.label))}</span>${ok ? '' : `<span class="lock">${ico('lock')}</span>`}</button>`;
+      return ok ? btn : `<span class="tip" data-tip="${esc(RBAC.needTab(t.id))}">${btn}</span>`;
+    }).join('')}</div>`).join('')}</nav>
+`;
+}
+const LANGS = [['en', 'English'], ['km', 'ខ្មែរ (Khmer)']];
+/* menu row that opens a nested dropdown (radio-style options) */
+function subItem(key, icon, label, value, items, cur, act) {
+  const open = ui.sub === key;
+  return `<div class="menu-sub-wrap"><button class="menu-item" role="menuitem" data-act="subToggle" data-id="${key}" aria-haspopup="menu" aria-expanded="${open}">${ico(icon)}<span>${esc(label)}</span><span class="menu-value">${esc(value)}${ico('chev')}</span></button>
+    ${open ? `<div class="submenu" role="menu" aria-label="${esc(label)}">${items.map(([v, l, ic]) => `<button class="menu-item" role="menuitemradio" aria-checked="${cur === v}" data-act="${act}" data-id="${v}">${ic ? ico(ic) : ''}<span>${esc(l)}</span><span class="tick">${cur === v ? ico('tick') : ''}</span></button>`).join('')}</div>` : ''}</div>`;
+}
+function profileMenu() {
+  const r = RBAC.ROLES[S.role];
+  const seg = (items, cur, act) => `<div class="menu-seg" role="group">${items.map(([v, l, ic]) => `<button type="button" data-act="${act}" data-id="${v}" aria-pressed="${cur === v}" ${ic ? `aria-label="${esc(l)}" title="${esc(l)}"` : ''}>${ic ? ico(ic) : esc(l)}</button>`).join('')}</div>`;
+  return `<div class="menu" role="menu" aria-label="Account menu">
+    <div class="menu-head"><span class="av lg">${userAvatar(S.role)}</span><div style="min-width:0"><div class="b" style="font-size:15px">${esc(r.user)}</div><div class="muted sm">${esc(tr(r.label))}</div></div></div>
+    <div class="menu-sep"></div>
+    <button class="menu-item" role="menuitem" data-act="settings">${ico('settings')}${esc(tr('Settings'))}</button>
+    ${subItem('lang', 'globe', tr('Language'), LANGS.find(l => l[0] === prefs.lang)[1], LANGS.map(([v, l]) => [v, l, null]), prefs.lang, 'setLang')}
+    ${subItem('theme', document.documentElement.dataset.theme === 'dark' ? 'moon' : 'sun', tr('Theme'), tr({ light: 'Light', dark: 'Dark', system: 'System' }[prefs.theme]), [['light', tr('Light'), 'sun'], ['dark', tr('Dark'), 'moon'], ['system', tr('System'), 'monitor']], prefs.theme, 'setTheme')}
+    <div class="menu-sep"></div>
+    <button class="menu-item danger" role="menuitem" data-act="logoutAsk">${ico('logout')}${esc(tr('Log out'))}</button></div>`;
+}
+/* Header: which branch the signed-in user is working in (Admin works across all) */
+function topBranch() {
+  const b = myBranch(), name = b ? branchName(b) : 'All branches';
+  return `<span class="top-branch" title="${b ? 'You are working in this branch' : 'Admin: every branch'}">${ico(b ? 'pin' : 'globe')}<span>${esc(name)}</span></span>`;
+}
+function renderTop() {
+  const t = RBAC.TABS.find(x => x.id === ui.tab), r = RBAC.ROLES[S.role];
+  $('#top').innerHTML = `<button class="icon-btn burger" data-act="toggleSide" aria-label="Toggle sidebar" aria-expanded="${!prefs.collapsed}" title="Toggle sidebar">${ico('menu')}</button><h1 class="sr-only">${esc(tr(t.label))}</h1><div class="grow"></div>
+    <div class="top-right">${topBranch()}<span class="top-sep" aria-hidden="true"></span><div class="notif" id="notif"></div><span class="top-sep" aria-hidden="true"></span>
+      <div class="profile-wrap"><button class="avatar-btn" data-act="toggleProfile" aria-haspopup="menu" aria-expanded="${ui.profileOpen}" aria-label="Account menu — ${esc(r.user)}, ${esc(r.label)}"><span class="av">${userAvatar(S.role)}</span></button>${ui.profileOpen ? profileMenu() : ''}</div>
+    </div>`;
+  renderBell();
+  $('#roleBar').innerHTML = '';
+}
+
+/* ---------- onboarding & checkout ---------- */
+function quote(ob) {
+  const errors = [], t = tier(ob.plan), base = price(ob.plan, ob.term);
+  const pr = S.promos.find(p => p.id === ob.promo);
+  const promo = pr ? (pr.type === 'percent' ? round2(base * pr.value / 100) : Math.min(pr.value, base)) : 0;
+  const after = round2(base - promo);
+  const d = S.settings.extDiscounts.find(x => x.id === ob.disc) || S.settings.extDiscounts[0];
+  let ext = 0, extLabel = null;
+  if (d.type === 'percent') { ext = round2(after * d.value / 100); extLabel = d.label; }
+  else if (d.type === 'amount') { ext = Math.min(d.value, after); extLabel = d.label; }
+  else if (d.type === 'custom') { ext = Math.min(Math.max(+ob.custom || 0, 0), after); extLabel = 'Custom discount'; if (ext > 0 && !ob.reason.trim()) errors.push('Enter a reason for the custom discount.'); }
+  if (ext > 0) {
+    if (!can('discount.apply')) errors.push('Your role cannot apply discounts.');
+    const cap = round2(after * S.settings.deskDiscountCapPct / 100);
+    if (ext > cap + 0.001 && !can('discount.override')) errors.push(`Front Desk discounts are capped at ${S.settings.deskDiscountCapPct}% (${money(cap)}). Ask an Admin to override.`);
+  }
+  const vd = ob.mode === 'new' ? ob.deps.filter(x => x.nm.trim()) : [];
+  const cards = ob.mode === 'new' ? 1 + vd.filter(depEntry).length : 0, cardFee = cards * S.settings.cardFee;
+  const total = round2(Math.max(0, after - ext) + cardFee);
+  const change = ob.method === 'Cash' && ob.tendered !== '' ? round2(+ob.tendered - total) : null;
+  return { base, promo, pr, ext, extLabel, cards, cardFee, total, change, errors, t };
+}
+function summaryHtml() {
+  const ob = ui.ob, q = quote(ob), errs = [...q.errors, ...ui.obErr.filter(e => !q.errors.includes(e))];
+  return `<h3>Price breakdown</h3><p class="muted sm" style="margin-bottom:8px">${esc(ob.plan)} · ${ob.term}${ob.mode === 'renew' ? ' · renewal' : ''}</p>
+    <div class="line"><span>${esc(ob.plan)} ${ob.term.toLowerCase()} plan</span><span>${money(q.base)}</span></div>
+    ${q.promo ? `<div class="line neg"><span>Promo <span class="promo-chip">${esc(q.pr.code)}</span></span><span>−${money(q.promo)}</span></div>` : ''}
+    ${q.ext ? `<div class="line neg"><span>${esc(q.extLabel)}</span><span>−${money(q.ext)}</span></div>` : ''}
+    ${q.cards ? `<div class="line sub"><span>Club Access Card × ${q.cards} (${money(S.settings.cardFee)} each)</span><span>${money(q.cardFee)}</span></div>` : ''}
+    <div class="line total"><span>Total due</span><span>${money(q.total)}</span></div>
+    ${q.change !== null ? `<div class="line ${q.change < 0 ? '' : 'sub'}"><span>${q.change < 0 ? 'Short by' : 'Change due'}</span><span>${money(Math.abs(q.change))}</span></div>` : ''}
+    ${errs.length ? `<div class="banner bad" style="margin:12px 0" role="alert">${ico('alert')}<span>${errs.map(esc).join('<br>')}</span></div>` : ''}
+    <div style="margin-top:14px">${gate('onboard.create', `<button class="btn primary" style="width:100%" data-act="checkout">${ico('check')}Complete payment & issue card</button>`)}</div>`;
+}
+/* searchable "Member to renew" dropdown */
+const renewMatches = () => { const q = (ui.renewQ || '').trim().toLowerCase(); return MEMS().filter(m => !m.parentId && (!q || [m.name, m.id, m.phone, m.card].join(' ').toLowerCase().includes(q))); };
+function renewOptions() {
+  const list = renewMatches(), cur = ui.ob.member, ix = Math.min(ui.renewIdx || 0, Math.max(list.length - 1, 0));
+  return list.map((m, i) => `<button type="button" class="cbx-opt${i === ix ? ' act' : ''}" role="option" aria-selected="${m.id === cur}" data-act="renewPick" data-id="${m.id}">${avatar(m)}<span class="cbx-t"><b>${esc(m.name)}</b><span class="muted sm">${m.id} \u00b7 ${esc(main(m).tier)} \u00b7 ${esc(m.phone || '\u2014')}</span></span>${badge(status(m))}${m.id === cur ? ico('tick') : ''}</button>`).join('') || '<div class="cbx-empty">No members match.</div>';
+}
+function renewField() {
+  const cur = ui.ob.member ? member(ui.ob.member) : null, open = !!ui.renewOpen;
+  const val = cur ? `<span class="cbx-val">${avatar(cur)}<span class="cbx-t"><b>${esc(cur.name)}</b><span class="muted sm">${cur.id} \u00b7 ${esc(main(cur).tier)}</span></span>${badge(status(cur))}</span>` : '<span class="cbx-ph">Select a member\u2026</span>';
+  return `<div class="f"><div class="cbx-field"><span class="lb" id="renewLb">Member to renew</span><div class="cbx" id="renewCbx"><button type="button" class="cbx-btn" data-act="renewToggle" aria-haspopup="listbox" aria-expanded="${open}" aria-labelledby="renewLb">${val}<span class="cbx-chev">${ico('chev')}</span></button>
+    ${open ? `<div class="cbx-pop"><div class="cbx-search">${ico('search')}<input type="text" id="renewQ" value="${esc(ui.renewQ || '')}" placeholder="Search name, ID or phone\u2026" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="renewList"></div><div class="cbx-list" id="renewList" role="listbox">${renewOptions()}</div></div>` : ''}</div></div></div>`;
+}
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/, TG_RE = /^@[A-Za-z0-9_]{5,32}$/, ID_RE = /^[A-Za-z0-9][A-Za-z0-9 \-]{3,19}$/;
+/* "Email or Telegram" field -> { email, telegram } (both '' when empty); null when invalid */
+function parseContact(v) { v = (v || '').trim(); if (!v) return { email: '', telegram: '' }; if (EMAIL_RE.test(v)) return { email: v, telegram: '' }; const t = v.startsWith('@') ? v : '@' + v; return TG_RE.test(t) && !v.includes('.') ? { email: '', telegram: t } : null; }
+/* dependents: age / Junior-Minor policy / independent entry */
+const ageOf = dob => { if (!dob) return null; const b = new Date(dob), n = new Date(TODAY); let a = n.getFullYear() - b.getFullYear(); const md = n.getMonth() - b.getMonth(); if (md < 0 || (md === 0 && n.getDate() < b.getDate())) a--; return a; };
+const depAdult = d => { const a = ageOf(d.dob); return a !== null ? a >= 18 : d.rel !== 'Child'; };
+const depEntry = d => (d.entry == null ? depAdult(d) : !!d.entry);
+function depCard(d, i) {
+  const age = ageOf(d.dob), adult = depAdult(d), entry = depEntry(d);
+  const ph = d.photo ? `<img src="${d.photo}" alt="">` : esc(initials(d.nm || '+'));
+  const chip = age === null ? '' : age < 18 ? `<span class="chip junior">Age ${age} \u00b7 Junior / Minor policy</span>` : `<span class="chip">Age ${age} \u00b7 Adult</span>`;
+  return `<div class="dep-card"><div class="dep-ph"><label class="dep-av av" for="dph${i}" title="${d.photo ? 'Change photo' : 'Add photo'}">${ph}<span class="dep-cam">${ico('upload')}</span></label><input type="file" id="dph${i}" data-dph="${i}" class="sr-only" accept="image/png,image/jpeg,image/webp" aria-label="Dependent ${i + 1} photo">${d.photo ? `<button type="button" class="dep-lk" data-act="depPhotoDel" data-id="${i}">Remove</button>` : '<span class="muted sm">Photo</span>'}</div>
+    <div class="dep-body"><div class="dep-grid">
+      <label><span class="lb">Full name *</span><input type="text" data-dep="${i}:nm" value="${esc(d.nm)}" placeholder="Dependent full name" autocomplete="off"></label>
+      <label><span class="lb">Relationship</span><select data-dep="${i}:rel">${opts(['Spouse', 'Child', 'Parent', 'Sibling'].map(x => [x, x]), d.rel)}</select></label>
+      <label><span class="lb">Date of birth${d.rel === 'Child' ? ' *' : ''}</span><input type="date" data-dep="${i}:dob" value="${esc(d.dob || '')}" max="${TODAY}"></label>
+      ${adult ? `<label><span class="lb">Phone <span class="hint">Adult</span></span><input type="tel" data-dep="${i}:phone" value="${esc(d.phone || '')}" placeholder="012 345 678" autocomplete="off"></label>` : '<div></div>'}
+    </div>
+    <div class="dep-meta">${chip}<label class="dep-entry"><input type="checkbox" data-dep="${i}:entry" ${entry ? 'checked' : ''}><span>Allow independent entry <span class="muted">\u2014 issues a personal card number &amp; QR</span></span></label></div></div>
+    <button type="button" class="icon-btn" data-act="depDel" data-id="${i}" aria-label="Remove dependent ${i + 1}">${ico('trash')}</button></div>`;
+}
+function depSection(ob, t) {
+  const full = ob.deps.length >= t.maxDeps;
+  return `<section class="ob-sec ob-deps"><div class="ob-sec-h"><h4 class="ob-h">Family dependents <span class="chip">${ob.deps.length} / ${t.maxDeps}</span></h4>${t.maxDeps ? `<button type="button" class="btn small" data-act="depAdd" ${full ? 'disabled' : ''}>${ico('plus')}Add dependent</button>` : ''}</div>
+    ${t.maxDeps === 0 ? `<p class="muted sm">${esc(t.name)} is an individual plan. Choose Gold Family or Platinum to add dependents.</p>`
+    : ob.deps.length ? `${ob.deps.map(depCard).join('')}${full ? `<p class="hint">Quota reached for ${esc(t.name)}.</p>` : ''}`
+    : `<p class="muted sm">No dependents added. ${esc(t.name)} allows up to ${t.maxDeps}. Date of birth decides Junior / Minor eligibility.</p>`}</section>`;
+}
+function tabOnboarding() {
+  if (ui.done) return successView();
+  { const o = ui.ob; if (!o.branch || !S.branches.some(b => b.id === o.branch) || (myBranch() && o.branch !== myBranch())) o.branch = myBranch() || primaryBranch().id; if (o.mode === 'new') { const av = S.tiers.filter(x => tierAt(x, o.branch)); if (av.length && !av.some(x => x.name === o.plan)) { o.plan = av[0].name; o.deps = o.deps.slice(0, av[0].maxDeps); } } }
+  const ob = ui.ob, t = tier(ob.plan), renew = ob.mode === 'renew', promos = applicablePromos(ob.plan, ob.term);
+  const heads = MEMS().filter(m => !m.parentId);
+  const photo = ob.photo ? `<img src="${ob.photo}" alt="Photo preview">` : initials(ob.name || 'New');
+  return `<div class="page-head"><div><h2>Member onboarding & checkout</h2><p class="muted">One screen: member details, family, plan, promo, discount and payment — then a Club Access Card is issued.</p></div>
+    <div class="row-actions">${gate('booking.create', `<button type="button" class="btn" data-act="quickBook">${ico('cal')}Quick book</button>`)}<div class="seg" role="radiogroup" aria-label="Mode" style="min-width:300px">${[['new', 'New member'], ['renew', 'Renew existing']].map(([v, l]) => `<label><input type="radio" name="mode" data-ob="mode" value="${v}" ${ob.mode === v ? 'checked' : ''}>${l}</label>`).join('')}</div></div></div>
+  <div class="ob-grid"><div>
+    <div class="card pad ob-card"><div class="step"><b>1</b>Member</div>
+    ${renew ? renewField()
+    : `<div class="f">${uploader('photoIn', !!ob.photo, photo, 'obPhotoDel')}
+      <div class="two"><label><span class="lb">Full name *</span><input type="text" data-ob="name" value="${esc(ob.name)}" autocomplete="off"></label><label><span class="lb">Phone *</span><input type="tel" data-ob="phone" value="${esc(ob.phone)}" placeholder="012 345 678"></label></div>
+      <div class="two"><label><span class="lb">Email or Telegram<span class="hint">Optional</span></span><input type="text" data-ob="contact" value="${esc(ob.contact)}" placeholder="name@email.com or @username" autocomplete="off" inputmode="email"></label><label><span class="lb">ID number<span class="hint">Optional</span></span><input type="text" data-ob="idNo" value="${esc(ob.idNo)}" placeholder="National ID or passport no." autocomplete="off"></label></div><div class="two"><label><span class="lb">Branch *</span><select data-ob="branch">${branchOpts(ob.branch)}</select></label></div></div>${depSection(ob, t)}`}</div>
+    <div class="card pad ob-card"><div class="step"><b>2</b>Plan, promo &amp; payment</div>
+    <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Membership plan</h4>
+      <div class="seg ob-term" role="radiogroup" aria-label="Billing">${['Monthly', 'Yearly'].map(v => `<label><input type="radio" name="term" data-ob="term" value="${v}" ${ob.term === v ? 'checked' : ''}>${v}</label>`).join('')}</div></div>
+      <div class="plan-pick" role="radiogroup" aria-label="Plan">${(renew ? S.tiers : S.tiers.filter(x => tierAt(x, ob.branch))).map(x => `<label><input type="radio" name="plan" data-ob="plan" value="${esc(x.name)}" ${ob.plan === x.name ? 'checked' : ''}><b>${esc(x.name)}</b><span class="muted sm">${money(ob.term === 'Yearly' ? x.yearly : x.monthly)} / ${ob.term === 'Yearly' ? 'year' : 'month'}</span><span class="sm">${x.maxDeps ? `Up to ${x.maxDeps} dependents` : 'Individual'}</span></label>`).join('') || '<p class="muted sm">No plan is available at this branch yet. Add one in Plans &amp; promos.</p>'}</div></section>
+    <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Promo &amp; discount</h4></div>
+      <div class="ob-fields two"><label><span class="lb">Plan promo</span><select data-ob="promo"><option value="">No promo</option>${opts(promos.map(p => [p.id, `${p.code} · ${p.name} (${promoText(p)})`]), ob.promo)}</select><span class="hint">${promos.length ? 'Configured by Admin — read-only for you.' : 'No active promo for this plan and billing period.'}</span></label>
+      <label><span class="lb">External / checkout discount</span><select data-ob="disc">${opts(S.settings.extDiscounts.map(d => [d.id, d.label]), ob.disc)}</select><span class="hint">Capped at ${S.settings.deskDiscountCapPct}% of the plan price for Front Desk; Admin can override.</span></label></div>
+      ${ob.disc === 'custom' ? `<div class="ob-fields two" style="margin-top:12px"><label><span class="lb">Amount ($)</span><input type="number" min="0" step="0.5" data-ob="custom" value="${esc(ob.custom)}"></label><label><span class="lb">Reason</span><input type="text" data-ob="reason" value="${esc(ob.reason)}" placeholder="e.g. Partner gym voucher"></label></div>` : ''}</section>
+    <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Payment</h4>
+      <div class="seg ob-term" role="radiogroup" aria-label="Payment method">${['KHQR', 'Cash', 'Card'].map(v => `<label><input type="radio" name="method" data-ob="method" value="${v}" ${ob.method === v ? 'checked' : ''}>${v}</label>`).join('')}</div></div>
+      <div class="ob-pay">${ob.method === 'KHQR' ? `<div class="ob-qr">${qrSvg('KHQR|RIVERSIDE|' + quote(ob).total)}<div><b>Scan to pay ${money(quote(ob).total)}</b><p class="sm muted">Show this KHQR to the member. Confirm once the bank app shows success.</p></div></div>`
+        : ob.method === 'Cash' ? `<div class="ob-fields"><label><span class="lb">Cash tendered <span class="muted">(optional)</span></span><input type="number" min="0" step="0.5" data-ob="tendered" value="${esc(ob.tendered)}" placeholder="0.00"></label></div>`
+        : `<p class="sm muted">Ask the member to tap or insert their card on the terminal, then confirm below.</p>`}</div></section></div>
+  </div><aside class="card pad summary" id="obSummary" aria-live="polite">${summaryHtml()}</aside></div>`;
+}
+function accessCard(m) {
+  const e = main(m), c = S.club || {}, key = String(e.tier).split(' ')[0].toLowerCase(), tierTxt = String(e.tier).toUpperCase().split(' ').join(' \u2022 ');
+  const role = m.parentId ? 'DEPENDENT' + (m.rel ? ' \u00b7 ' + String(m.rel).toUpperCase() : '') : 'MAIN MEMBER';
+  const card = m.card || '\u2014';
+  return `<div class="mc-set" data-tier="${esc(key)}">
+    <div class="mc mc-front" data-tier="${esc(key)}" aria-label="Membership card front \u2014 ${esc(m.name)}">
+      <div class="mc-top"><span class="mc-logo" aria-hidden="true">${esc((c.name || 'R')[0])}</span><div class="mc-club"><b>${esc(c.name || 'Riverside Sports Club')}</b><small>MEMBERSHIP CARD</small></div><span class="mc-nfc" title="Contactless">${ico('nfc')}</span></div>
+      <div class="mc-mid"><span class="mc-ph">${m.photo ? `<img src="${m.photo}" alt="Photo of ${esc(m.name)}">` : esc(initials(m.name))}</span><div class="mc-who"><div class="mc-name">${esc(m.name)}</div><div class="mc-badges"><span class="mc-tier">${esc(tierTxt)}</span><span class="mc-role">${esc(role)}</span></div></div></div>
+      <div class="mc-bot"><div class="mc-ids"><small>CARD ID</small><div class="mc-no">${esc(card)}</div></div><div class="mc-qr">${m.card ? qrSvg(m.card, 'qr" style="width:100%;height:100%;border:0;padding:0') : ''}</div></div>
+    </div>
+    <div class="mc mc-back" data-tier="${esc(key)}" aria-label="Membership card back \u2014 ${esc(m.name)}">
+      <div class="mc-strip"><span>${ico('nfc')}Tap or scan to check in &amp; out</span><b>${esc(tierTxt)}</b></div>
+      <div class="mc-bk"><div class="mc-manual"><small>CARD ID \u00b7 MANUAL ENTRY</small><div class="mc-no">${esc(card)}</div><small>Type this number at the kiosk if the QR code can\u2019t be read or the network is down.</small></div>
+        <p class="mc-terms">Personal &amp; non-transferable. Present photo ID if asked. Report a lost card immediately so it can be blocked.</p>
+        <div class="mc-help"><span class="mc-hi">${ico('phone')}</span><div><small>LOST CARD OR NEED HELP?</small><b>${esc(c.phone || '')}</b><small>${esc(c.email || '')}</small></div></div></div>
+    </div></div>`;
+}
+function receiptHtml(r) {
+  const m = member(r.memberId), n = Math.round(r.cardFee / S.settings.cardFee);
+  return `<div class="line"><span>${esc(r.tier)} ${r.term.toLowerCase()} plan</span><span>${money(r.base)}</span></div>
+    ${r.promo ? `<div class="line neg"><span>Promo <span class="promo-chip">${esc(r.promoCode)}</span></span><span>−${money(r.promo)}</span></div>` : ''}
+    ${r.ext ? `<div class="line neg"><span>${esc(r.extLabel)}</span><span>−${money(r.ext)}</span></div>` : ''}
+    ${r.cardFee ? `<div class="line sub"><span>Club Access Card × ${n}</span><span>${money(r.cardFee)}</span></div>` : ''}
+    <div class="line total"><span>Total paid · ${r.method}</span><span>${money(r.total)}</span></div>
+    <p class="muted sm">${r.id} · ${esc(m ? m.name : r.memberId)} · ${r.kind} · ${show(r.date)} ${showT(r.at)} · ${esc(r.by)}</p>`;
+}
+const invNo = r => 'INV-' + String(r.id).replace(/^R-/, '');
+function invoiceHtml(r) {
+  const m = member(r.memberId), c = S.club || {}, n = r.cardFee ? Math.round(r.cardFee / S.settings.cardFee) : 0;
+  const contact = m ? [m.phone && m.phone !== '\u2014' ? m.phone : '', m.email || m.telegram || ''].filter(Boolean).join(' \u00b7 ') : '';
+  const inBr = S.branches.find(b => b.id === r.branch);
+  const row = (d, q, amt, cls = '') => `<tr class="${cls}"><td>${d}</td><td class="r">${q}</td><td class="r">${amt}</td></tr>`;
+  return `<article class="inv" id="invoice" aria-label="Invoice ${invNo(r)}">
+    <header class="inv-h"><div class="inv-brand"><span class="logo" aria-hidden="true">${esc((c.name || 'R')[0])}</span><div><b>${esc(c.name || 'Riverside Sports Club')}</b><span>${esc(inBr ? inBr.name : c.city || '')}</span><span>${esc([(inBr && inBr.phone) || c.phone, c.email].filter(Boolean).join(' \u00b7 '))}</span></div></div>
+      <div class="inv-meta"><span class="inv-title">INVOICE</span><b>${invNo(r)}</b><span>${show(r.date)} \u00b7 ${showT(r.at)}</span><span class="inv-paid">${ico('tick')}PAID</span></div></header>
+    <div class="inv-parties"><div><small>Billed to</small><b>${esc(m ? m.name : r.memberId)}</b><span>${m ? esc(m.id) : ''}${m ? ' \u00b7 ' + esc(main(m).tier) + ' ' + esc(main(m).term) : ''}</span>${contact ? `<span>${esc(contact)}</span>` : ''}</div>
+      <div><small>Payment</small><b>${esc(r.method)}</b><span>${esc(r.kind)}</span><span>Received by ${esc(r.by)}</span></div></div>
+    <table class="inv-t"><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Amount</th></tr></thead><tbody>
+      ${row(esc(r.tier) + ' membership \u00b7 ' + esc(r.term), 1, money(r.base))}
+      ${n ? row('Club Access Card <span class="muted">(' + money(S.settings.cardFee) + ' each)</span>', n, money(r.cardFee)) : ''}
+      ${r.promo ? row('Promo <span class="promo-chip">' + esc(r.promoCode) + '</span>', '', '\u2212' + money(r.promo), 'neg') : ''}
+      ${r.ext ? row(esc(r.extLabel), '', '\u2212' + money(r.ext), 'neg') : ''}
+    </tbody><tfoot><tr><td colspan="2">Total paid</td><td class="r">${money(r.total)}</td></tr></tfoot></table>
+    <footer class="inv-f">Thank you for joining ${esc(c.name || 'the club')}. Please keep this invoice for your records.</footer></article>`;
+}
+function printArea(id) {
+  const el = document.getElementById(id); if (!el) return;
+  el.classList.add('print-on'); document.body.classList.add('printing');
+  const done = () => { el.classList.remove('print-on'); document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done); window.print();
+}
+function successView() {
+  const r = S.receipts.find(x => x.id === ui.done.receiptId), cards = ui.done.cardIds.map(member).filter(Boolean), pl = cards.length > 1 ? 's' : '', dn = ui.done, qm = member(dn.memberId || (cards[0] && cards[0].id)),
+    sub = dn.renewed ? (dn.planChanged ? `${invNo(r)} saved. Plan changed from ${esc(dn.from)} to ${esc(dn.to)} \u2014 the card below shows the new plan, no reissue needed.` : `${invNo(r)} saved. Membership renewed on the same plan \u2014 the existing card stays valid, no new card needed.`) : `${invNo(r)} saved. Hand over the membership card${pl} \u2014 members check in and out on their own at the gate.`;
+  return `<div class="page-head"><div class="ok-head"><span class="ok-ic">${ico('tick')}</span><div><h2>Payment complete</h2><p class="muted">${sub}</p></div></div>
+    <div class="row-actions">${qm ? gate('booking.create', `<button class="btn" data-act="quickBook" data-id="${qm.id}">${ico('cal')}Quick book a class</button>`) : ''}<button class="btn primary" data-act="obNew">${ico('userplus')}Start new onboarding</button></div></div>
+  <div class="ok-grid${cards.length ? '' : ' ok-one'}"><section class="card pad ok-inv"><div class="ok-bar"><h3>Invoice</h3><button type="button" class="btn small" data-act="printInv">${ico('receipt')}Print invoice</button></div>${invoiceHtml(r)}</section>
+  ${cards.length ? `<section class="card pad ok-cards"><div class="ok-bar"><h3>Membership card${pl}</h3><div class="row-actions"><div class="cs-seg" role="group" aria-label="Card side">${[['both', 'Both'], ['front', 'Front'], ['back', 'Back']].map(([v, l]) => `<button type="button" class="${(ui.cardSide || 'both') === v ? 'on' : ''}" aria-pressed="${(ui.cardSide || 'both') === v}" data-act="cardSide" data-id="${v}">${l}</button>`).join('')}</div><button type="button" class="btn small" data-act="printCards">${ico('card')}Print</button></div></div><div class="cards-col" id="cardsArea" data-side="${ui.cardSide || 'both'}">${cards.map(accessCard).join('')}</div></section>` : ''}</div>`;
+}
+function completeCheckout() {
+  if (!can('onboard.create')) return toast(RBAC.needAction('onboard.create'), 'err');
+  const ob = ui.ob, q = quote(ob), errs = [...q.errors];
+  if (ob.mode === 'new') {
+    if (!ob.name.trim()) errs.push('Member name is required.');
+    if (!ob.phone.trim()) errs.push('Phone number is required.');
+    if (!parseContact(ob.contact)) errs.push('Enter a valid email (name@email.com) or Telegram username (@username).');
+    if (ob.idNo.trim() && !ID_RE.test(ob.idNo.trim())) errs.push('ID number should be 4\u201320 letters, digits, spaces or dashes.');
+    ob.deps.filter(d => d.nm.trim()).forEach(d => { if (d.rel === 'Child' && !d.dob) errs.push(`Date of birth is required for ${d.nm.trim()} (Junior / Minor policy).`); else if (d.dob && d.dob > TODAY) errs.push(`Date of birth for ${d.nm.trim()} cannot be in the future.`); });
+    if (ob.deps.filter(d => d.nm.trim()).length > q.t.maxDeps) errs.push(`${q.t.name} allows ${q.t.maxDeps} dependents.`);
+  } else if (!ob.member) errs.push('Select the member to renew.');
+  if (ob.mode === 'new' && !S.branches.some(b => b.id === ob.branch)) errs.push('Choose a branch.');
+  if (ob.mode === 'new' && !tierAt(tier(ob.plan), ob.branch)) errs.push('That plan is not available at the selected branch.');
+  if (ob.method === 'Cash' && ob.tendered !== '' && +ob.tendered < q.total) errs.push('Cash tendered is less than the total due.');
+  ui.obErr = errs; if (errs.length) { $('#obSummary').innerHTML = summaryHtml(); return; }
+  let m, prevTier = null, prevState = null; const cardIds = [];
+  if (ob.mode === 'new') {
+    m = { id: 'M-' + (S.seq.member++), name: ob.name.trim(), phone: ob.phone.trim(), ...parseContact(ob.contact), idNo: ob.idNo.trim(), tier: ob.plan, term: ob.term, branch: ob.branch, card: 'RSC-' + (S.seq.card++), expiry: addDays(TODAY, ob.term === 'Yearly' ? 365 : 30), frozen: false, frozenUntil: null, joined: TODAY, parentId: null, rel: null, photo: ob.photo, inside: false, lastIn: null };
+    S.members.push(m); cardIds.push(m.id);
+    ob.deps.filter(d => d.nm.trim()).forEach(d => { const ent = depEntry(d), ad = depAdult(d); const dm = { id: 'M-' + (S.seq.member++), name: d.nm.trim(), phone: ad && d.phone ? d.phone.trim() : '\u2014', dob: d.dob || '', minor: !ad, entry: ent, tier: ob.plan, term: ob.term, branch: ob.branch, card: ent ? 'RSC-' + (S.seq.card++) : '', expiry: m.expiry, frozen: false, frozenUntil: null, joined: TODAY, parentId: m.id, rel: d.rel, photo: d.photo || null, inside: false, lastIn: null }; S.members.push(dm); if (ent) cardIds.push(dm.id); });
+  } else {
+    m = member(ob.member); const base = m.expiry > TODAY ? m.expiry : TODAY; prevTier = m.tier; prevState = { expiry: m.expiry, tier: m.tier, term: m.term };
+    Object.assign(m, { tier: ob.plan, term: ob.term, expiry: addDays(base, ob.term === 'Yearly' ? 365 : 30), frozen: false, frozenUntil: null });
+    deps(m.id).forEach(d => { d.tier = ob.plan; d.term = ob.term; d.expiry = m.expiry; }); cardIds.push(m.id);
+  }
+  const r = { id: 'R-' + (S.seq.receipt++), memberId: m.id, branch: memBranch(m), tier: ob.plan, term: ob.term, base: q.base, promoCode: q.pr ? q.pr.code : null, promo: q.promo, extLabel: q.extLabel, ext: q.ext, cardFee: q.cardFee,
+              total: q.total, method: ob.method, by: RBAC.ROLES[S.role].user, at: new Date().toISOString(), date: TODAY, kind: ob.mode === 'new' ? 'New member' : 'Renewal', prev: prevState };
+  S.receipts.push(r); if (q.pr) q.pr.used = (q.pr.used || 0) + 1;
+  notify('payment', 'Payment received', `${r.id} · ${m.name} · ${money(r.total)} via ${r.method}`, memBranch(m));
+  const renewed = ob.mode === 'renew', planChanged = renewed && prevTier !== ob.plan;
+  ui.done = { receiptId: r.id, cardIds: renewed && !planChanged ? [] : cardIds, memberId: m.id, renewed, planChanged, from: prevTier, to: ob.plan }; ui.obErr = []; ui.ob = freshOb();
+  render(); window.scrollTo(0, 0);
+}
+
+/* ---------- self-service card check-in / out ---------- */
+/* ---------- card gate: entitlement decision + tap ---------- */
+const OPEN_OK = ['included', 'unlimited', 'priority'];
+const periodStart = per => { const d = new Date(); d.setHours(0, 0, 0, 0); if (per === 'week') d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); else d.setDate(1); return d.getTime(); };
+const usedIn = (m, door, per) => { const from = periodStart(per); return S.visits.filter(v => v.memberId === m.id && v.type === 'IN' && !v.ovr && v.door === door && new Date(v.t).getTime() >= from).length; };
+const openSession = (m, door) => { const last = [...S.visits].filter(v => v.memberId === m.id && v.door === door && v.type !== 'DENIED').sort((a, b) => b.t.localeCompare(a.t))[0]; return last && last.type === 'IN' && Date.now() - new Date(last.t).getTime() < 12 * 36e5 ? last : null; };
+function decide(m, door) {
+  const st = status(m); if (st !== 'ACTIVE') return { ok: false, reason: st };
+  const f = facOfDoor(door); if (!f) return { ok: true };
+  const e = entOf(tier(main(m).tier), f.k), extra = (m.access || []).includes(f.n);
+  if (OPEN_OK.includes(e.mode) || extra) return { ok: true };
+  if (e.mode === 'limited') { const used = usedIn(m, door, e.per); if (used >= e.limit) return { ok: false, reason: 'QUOTA_EXCEEDED', used, limit: e.limit, per: e.per }; return { ok: true }; }
+  return { ok: false, reason: 'TIER_RESTRICTED', mode: e.mode };
+}
+function tapCard(raw, door) {
+  door = door || ui.door || 'Main entrance';
+  const id = String(raw).trim().toUpperCase(), now = new Date().toISOString();
+  const m = S.members.find(x => x.card && (x.card.toUpperCase() === id || x.card.toUpperCase() === 'RSC-' + id));
+  if (!m) { ui.kiosk = { res: 'UNKNOWN', id }; return false; }
+  const vid = () => 'V' + (S.seq.visit++), fac = facOfDoor(door), open = fac ? openSession(m, door) : null;
+  if (open) {
+    const du = dur(Date.now() - new Date(open.t)); S.visits.push({ id: vid(), memberId: m.id, type: 'OUT', t: now, note: du, door }); classOut(m, now);
+    notify('checkout', 'Checked out', `${m.name} left ${door} after ${du}`, memBranch(m), m.id); ui.kiosk = { res: 'OUT', m, t: now, d: du, door }; return true;
+  }
+  const d = decide(m, door);
+  if (!d.ok) {
+    S.visits.push({ id: vid(), memberId: m.id, type: 'DENIED', t: now, door, reason: d.reason, note: d.reason });
+    notify('alert', 'Entry denied', `${m.name} \u2014 ${REASON[d.reason].toLowerCase()} \u00b7 ${door}`, memBranch(m)); ui.kiosk = { res: 'DENIED', m, st: d.reason, door, d };
+  } else if (fac) {
+    S.visits.push({ id: vid(), memberId: m.id, type: 'IN', t: now, door }); classIn(m, now);
+    notify('checkin', 'Checked in', `${m.name} \u00b7 ${door}`, memBranch(m), m.id); ui.kiosk = { res: 'IN', m, t: now, door };
+  } else if (!m.inside) {
+    m.inside = true; m.lastIn = now; S.visits.push({ id: vid(), memberId: m.id, type: 'IN', t: now, door }); classIn(m, now);
+    notify('checkin', 'Checked in', `${m.name} tapped card \u2014 now INSIDE`, memBranch(m), m.id); ui.kiosk = { res: 'IN', m, t: now, door };
+  } else {
+    const du = dur(Date.now() - new Date(m.lastIn)); m.inside = false; S.visits.push({ id: vid(), memberId: m.id, type: 'OUT', t: now, note: du, door }); classOut(m, now);
+    notify('checkout', 'Checked out', `${m.name} left after ${du}`, memBranch(m), m.id); ui.kiosk = { res: 'OUT', m, t: now, d: du, door };
+  }
+  return true;
+}
+function tabCard() {
+  const k = ui.kiosk, pick = f => S.members.find(f);
+  const samples = [['Inside', pick(x => x.inside)], ['Outside', pick(x => !x.inside && status(x) === 'ACTIVE')], ['Expired', pick(x => status(x) === 'EXPIRED')], ['Frozen', pick(x => status(x) === 'FROZEN')], ['Silver plan', pick(x => !x.parentId && x.tier === 'Silver' && status(x) === 'ACTIVE' && !x.inside)]].filter(x => x[1]);
+  let scr = `<div><div style="color:var(--muted)">${ico('card')}</div><h3>Tap your club card</h3><p class="muted sm">Type the card ID below to simulate a tap</p></div>`;
+  const kmeta = x => { const st = status(x); return `<p class="muted sm" style="margin-top:6px">Membership ${st === 'ACTIVE' ? 'active' : st.toLowerCase()} \u00b7 valid until ${show(main(x).expiry)}</p>`; };
+  if (k) {
+    if (k.res === 'IN') scr = `<div>${badge('INSIDE')}<h3>Welcome, ${esc(k.m.name.split(' ')[0])}!</h3><p>Checked IN${k.door && k.door !== 'Main entrance' ? ' \u00b7 ' + esc(k.door) : ''} at ${showT(k.t)}${k.ovr ? ' (staff override)' : ''}. ${k.door === 'Steam / Sauna' ? 'Session timer started. Tap again to end it.' : 'Enjoy your workout.'}</p>${kmeta(k.m)}</div>`;
+    else if (k.res === 'OUT') scr = `<div>${badge('OUTSIDE')}<h3>Goodbye, ${esc(k.m.name.split(' ')[0])}</h3><p>Checked OUT${k.door && k.door !== 'Main entrance' ? ' \u00b7 ' + esc(k.door) : ''} at ${showT(k.t)} · ${k.door && k.door !== 'Main entrance' ? 'session' : 'visit'} ${k.d}.</p>${kmeta(k.m)}</div>`;
+    else if (k.res === 'DENIED') { const pt = tier(main(k.m).tier) || {}, why = { EXPIRED: 'Membership expired. Please renew at the Front Desk.', FROZEN: 'Membership is frozen. Please contact the Front Desk.', TIER_RESTRICTED: k.d.mode === 'addon' || k.d.mode === 'optional' ? `${esc(k.door)} needs an add-on on the ${esc(pt.name)} plan. Ask the Front Desk.` : `${esc(pt.name)} doesn\u2019t include ${esc(k.door)}. Ask the Front Desk about upgrading.`, QUOTA_EXCEEDED: `${k.d.per === 'week' ? 'Weekly' : 'Monthly'} limit reached for ${esc(k.door)} (${k.d.used}/${k.d.limit}).` }[k.st]; scr = `<div>${badge('DENIED', REASON[k.st].toUpperCase())}<h3>Access denied</h3><p>${why}</p>${kmeta(k.m)}</div>`; }
+    else scr = `<div>${badge('DENIED', 'UNKNOWN CARD')}<h3>Card not recognised</h3><p>${esc(k.id)} is not an issued card.</p></div>`;
+  }
+  const door = ui.door || 'Main entrance', doorSel = `<div class="door-seg" role="group" aria-label="Access point">${DOORS.map(dd => `<button type="button" class="${door === dd ? 'on' : ''}" aria-pressed="${door === dd}" data-act="door" data-id="${esc(dd)}">${esc(dd)}</button>`).join('')}</div>`;
+  const ovr = k && k.res === 'DENIED' && can('access.override') ? `<form class="f ovr-form" data-form="override"><div class="ovr-h">${ico('shield')}<b>Staff override</b><span class="muted sm">Admit despite the denial. Logged with your name.</span></div><div class="pk-g2"><label>Reason<select name="why">${opts(['Guest day pass', 'Payment in progress', 'Manager approval', 'Sales trial', 'Card or system error'].map(x => [x, x]), '')}</select></label><label>Note<input type="text" name="note" placeholder="Required for the audit trail" maxlength="120"></label></div><p class="err" data-err></p><button class="btn primary" type="submit">Override &amp; admit</button></form>` : '';
+  const inn = inside(), log = [...VIS()].reverse().slice(0, 10);
+  return `<div class="page-head"><div><h2>Card check-in / out</h2><p class="muted">Members tap their own Club Access Card at the gate: pick an access point, then tap. Cards are checked against the plan\u2019s entitlements: expired, frozen, tier-restricted or over-quota taps are denied and logged.</p></div></div>
+  <div class="grid g2" style="align-items:start">
+  <div class="kiosk"><div class="b" style="margin-bottom:10px">Self-service gate (kiosk)</div>${doorSel}
+    <div class="screen ${k && k.res !== 'UNKNOWN' ? k.res : ''}" role="status">${scr}</div>${ovr}
+    <form class="f" data-form="tap" style="margin-top:14px"><label>Club card ID<input type="text" name="code" placeholder="e.g. RSC-480101" autocomplete="off"></label>
+      <div>${gate('card.tap', `<button class="btn primary" type="submit">${ico('card')}Tap card</button>`)}</div></form>
+    <div style="margin-top:14px"><div class="hint" style="margin-bottom:6px">Demo cards</div><div class="row-actions">${samples.map(([l, m]) => `<button class="chip-btn" data-act="tap" data-id="${m.card}">${l}: ${esc(m.name.split(' ')[0])}</button>`).join('')}</div></div></div>
+  <div class="grid" style="gap:16px"><div class="grid g4" style="gap:12px">
+    <div class="card pad kpi"><div class="l">Inside now</div><div class="v">${inn.length}</div></div><div class="card pad kpi"><div class="l">Check-ins today</div><div class="v">${visitsToday()}</div></div></div>
+    <div class="card"><div class="pad"><h3>INSIDE roster</h3><p class="muted sm">${inn.length} members currently in the club</p></div>
+      <div class="list" style="padding:0 18px 12px">${inn.map(m => `<div><span class="who">${avatar(m)}<span><b>${esc(m.name)}</b><br><span class="muted sm">${main(m).tier} · since ${showT(m.lastIn)} (${dur(Date.now() - new Date(m.lastIn))})</span></span></span>${badge('INSIDE')}</div>`).join('') || '<div class="muted">Nobody inside.</div>'}</div></div>
+    <div class="card"><div class="pad"><h3>Live activity</h3></div><div class="list" style="padding:0 18px 12px">${log.map(v => { const m = member(v.memberId); return `<div><span><b>${esc(m ? m.name : v.memberId)}</b> <span class="muted sm">${v.note ? '· ' + esc(v.note) : ''}</span><br><span class="muted sm">${showT(v.t)}</span></span>${badge(v.type === 'DENIED' ? 'DENIED' : v.type, v.type === 'IN' ? 'CHECK-IN' : v.type === 'OUT' ? 'CHECK-OUT' : 'DENIED')}</div>`; }).join('') || '<div class="muted">No activity yet.</div>'}</div></div></div></div>`;
+}
+
+/* ---------- dashboard ---------- */
+const KPI_STYLE = [[/inside|check-in/i, 'login', 'teal'], [/income|receipt|collected|discount/i, 'receipt', 'green'], [/freeze/i, 'snow', 'blue'], [/promo/i, 'tag', 'amber'], [/session|booked/i, 'cal', 'indigo'], [/expir|no-show/i, 'alert', 'rose']];
+const kpiIcon = l => { const k = KPI_STYLE.find(x => x[0].test(l)); return k ? [k[1], k[2]] : ['users', 'indigo']; };
+const kpi = (l, v, sub) => { const [ic, tone] = kpiIcon(l); return `<div class="card pad kpi"><div class="kpi-top"><div class="l">${l}</div><span class="kicon ${tone}">${ico(ic)}</span></div><div class="v">${v}</div><div class="muted sm">${sub || ''}</div></div>`; };
+const monthKey = back => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+const paid = r => !r.status || r.status === 'PAID';
+const monthIncome = back => (BASE_INCOME[5 - back] || 0) + RCP().filter(r => paid(r) && r.date.startsWith(monthKey(back))).reduce((n, r) => n + r.total, 0);
+const todayReceipts = () => RCP().filter(r => r.date === TODAY && paid(r));
+function dashBuckets(a, b) {
+  const n = nDays(a, b), ca = n < 7 ? addDays(b, -6) : a, cn = nDays(ca, b), bk = [];
+  if (cn <= 31) for (let d = ca; d <= b; d = addDays(d, 1)) bk.push({ x: d, y: d, label: String(+d.slice(8)), tip: show(d) });
+  else for (let d = ca; d <= b; d = addDays(d, 7)) { const e = addDays(d, 6) > b ? b : addDays(d, 6); bk.push({ x: d, y: e, label: show(d).slice(0, 6), tip: show(d) + ' \u2013 ' + show(e) }); }
+  return { bk, weekly: cn > 31, from: ca };
+}
+function stackedChart(title, sub, B, series, fmt) {
+  const val = x => series.map(se => se.get(x)), tot = x => val(x).reduce((q, v) => q + v, 0);
+  const m = Math.max(1, ...B.bk.map(tot)), p = Math.pow(10, Math.floor(Math.log10(m))), q = m / p, mx = (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10) * p;
+  const grid = [0, 1, 2, 3, 4].map(i => `<div class="ir-gl" style="bottom:${i * 25}%"><span>${fmt(mx * i / 4)}</span></div>`).join('');
+  const cols = B.bk.map(x => `<div class="ir-col" title="${esc(x.tip + ': ' + series.map(se => se.name + ' ' + fmt(se.get(x))).join(', '))}">${series.slice().reverse().map((se, i, arr) => `<i style="height:${se.get(x) / mx * 100}%;background:${se.color};${i === 0 ? 'border-radius:2px 2px 0 0' : ''}"></i>`).join('')}</div>`).join('');
+  const many = B.bk.length > 16, xs = B.bk.map((x, i) => `<span>${many && i % 2 ? '' : esc(x.label)}</span>`).join('');
+  return `<section class="ir-c"><div class="ir-ch"><div><h3>${title}</h3><small>${sub}</small></div><div class="ir-lg">${series.map(se => `<span><i style="background:${se.color}"></i>${se.name}</span>`).join('')}</div></div><div class="ir-cb"><div class="ir-plot" role="img" aria-label="${esc(title)}">${grid}${cols}</div><div class="ir-xs">${xs}</div></div></section>`;
+}
+function dashCharts(withIncome) {
+  const [a, b] = periodRange(), B = dashBuckets(a, b), sub = show(a) + (a !== b ? ' \u2013 ' + show(b) : '') + ' \u00b7 ' + (B.weekly ? 'per week' : 'per day');
+  const inc = x => incomeStats(x.x, x.y), vis = (x, t) => VIS().filter(v => v.type === t && inPer(visitDay(v), x.x, x.y)).length;
+  const c1 = stackedChart(withIncome ? 'Income' : 'Receipts collected', sub, B, [{ name: 'Cash', color: '#005EB8', get: x => inc(x).cash }, { name: 'KHQR', color: '#0F766E', get: x => inc(x).khqr }, { name: 'Card', color: '#7C3AED', get: x => inc(x).card }], v => money(v));
+  const c2 = stackedChart('Check-ins', sub, B, [{ name: 'Admitted', color: '#005EB8', get: x => vis(x, 'IN') }, { name: 'Denied', color: '#DC2626', get: x => vis(x, 'DENIED') }], v => String(Math.round(v)));
+  const all = MEMS(), mains = all.filter(m => !m.parentId), mxp = Math.max(1, ...S.tiers.map(t => all.filter(m => main(m).tier === t.name).length));
+  const plan = `<section class="ir-c"><div class="ir-ch"><div><h3>Members by plan</h3><small>${all.length} members</small></div></div><div class="ir-cb"><div class="ir-st">${S.tiers.map((t, i) => { const v = all.filter(m => main(m).tier === t.name).length; return `<div class="r"><div class="t"><span>${esc(t.name)}</span><b>${v} \u00b7 ${Math.round(v / Math.max(1, all.length) * 100)}%</b></div><div class="ir-trk"><i style="width:${v / mxp * 100}%;background:${['#94A3B8', '#005EB8', '#7C3AED'][i % 3]}"></i></div></div>`; }).join('')}</div></div></section>`;
+  const due = [0, 1, 2, 3, 4, 5].map(i => mains.filter(m => m.expiry.slice(0, 7) === mkey(i)).length);
+  const ren = `<section class="ir-c"><div class="ir-ch"><div><h3>Renewals due</h3><small>Primary memberships expiring in the next 6 months</small></div></div><div class="ir-cb">${bars(due, [0, 1, 2, 3, 4, 5].map(mshort), 0, v => String(v))}</div></section>`;
+  return `<div class="ir-g2 even">${c1}${c2}</div><div class="ir-g2 even">${plan}${ren}</div>`;
+}
+function tabDashboard() {
+  const pend = FRZ().filter(f => f.status === 'PENDING'), soon = MEMS().filter(m => !m.parentId && status(m) === 'ACTIVE' && m.expiry <= addDays(TODAY, 7));
+  const head = (t, extra) => { const h = new Date().getHours(), part = h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening', r = RBAC.ROLES[S.role]; return `<section class="hero"><div><h2>Good ${part}, ${esc(r.user.split(' ')[0])}</h2><p>${t} · ${show(TODAY)}</p></div><div class="pillrow"><span class="pill">${r.label}</span><span class="pill">${inside().length} inside now</span><span class="pill">${visitsToday()} check-ins today</span>${extra || ''}</div></section>`; };
+  if (S.role === 'admin') {
+    const live = S.promos.filter(p => p.active && p.start <= TODAY && p.end >= TODAY && !(p.limit != null && (p.used || 0) >= p.limit));
+    const [pa, pb] = periodRange(), ist = incomeStats(pa, pb), inN = VIS().filter(v => v.type === 'IN' && inPer(visitDay(v), pa, pb)).length, newN = MEMS().filter(m => m.joined && inPer(m.joined, pa, pb)).length;
+    return periodBar() + head('Executive overview') + `<div class="grid g4">${kpi('Net income', money(ist.net), ist.G.length + ' receipts \u00b7 ' + periodLabel().toLowerCase())}${kpi('New members', newN, periodLabel().toLowerCase())}${kpi('Check-ins', inN, periodLabel().toLowerCase())}${kpi('Pending freezes', pend.length, 'need approval')}</div>
+    <div style="margin-top:16px">${dashCharts(true)}</div>`;
+  }
+  if (S.role === 'desk') {
+    const [pa, pb] = periodRange(), t = RCP().filter(r => inPer(r.date, pa, pb) && paid(r)), inN = VIS().filter(v => v.type === 'IN' && inPer(visitDay(v), pa, pb)).length;
+    return periodBar() + head('Front desk shift', `<button type="button" class="hero-btn" data-act="obNew">${ico('userplus')}Onboard a member</button>`) + `<div class="grid g4">${kpi('Receipts', t.length, money(t.reduce((n, r) => n + r.total, 0)) + ' collected \u00b7 ' + periodLabel().toLowerCase())}${kpi('Check-ins', inN, periodLabel().toLowerCase())}${kpi('Live promos', S.promos.filter(p => p.active && p.start <= TODAY && p.end >= TODAY).length, 'applied at checkout')}${kpi('Expiring ≤ 7 days', soon.length, 'renewal chances')}</div>
+    <div style="margin-top:16px">${dashCharts(false)}</div>`;
+  }
+  const mine = S.sessions.filter(s => s.coach === RBAC.ROLES.coach.user && s.date === TODAY && !s.cancelled && sInScope(s));
+  return head('Coach overview') + `<div class="grid g4">${kpi('My sessions', mine.length, 'today')}${kpi('Booked members', mine.reduce((n, s) => n + s.booked.length, 0), 'across my sessions')}${kpi('Inside now', inside().length, 'live from card gate')}${kpi('No-shows', mine.reduce((n, s) => n + Object.values(s.att).filter(v => v === 'noshow').length, 0), 'so far today')}</div>
+    <div class="card pad" style="margin-top:16px"><h3>My day</h3><div class="list" style="margin-top:6px">${mine.map(s => `<div><span><b>${s.time} · ${esc(s.title)}</b><br><span class="muted sm">${esc(s.loc)} · ${s.booked.length}/${s.cap} booked</span></span><button class="btn small" data-act="roster" data-id="${s.id}">Open roster</button></div>`).join('')}</div></div>`;
+}
+
+/* ---------- members ---------- */
+function freezePanel() {
+  const pend = FRZ().filter(f => f.status === 'PENDING').sort((x, y) => x.at.localeCompare(y.at));
+  const queue = `<section class="card" style="margin-bottom:16px"><div class="pad"><h3>Pending approval ${pend.length ? `<span class="chip">${pend.length}</span>` : ''}</h3>
+    <p class="muted sm">${can('freeze.approve') ? 'Every freeze request needs Admin approval before it is listed below. Tier limits: ' + S.tiers.map(t => `${t.name} ${t.freezeMax}d`).join(' \u00b7 ') : 'Submit requests from a member profile. Only Admin can approve or reject; approved requests are listed below.'}</p></div>
+    <div class="list" style="padding:0 18px 12px">${pend.map(f => { const m = member(f.memberId), t = tier(main(m).tier);
+      return `<div><span><b>${f.id} \u00b7 ${esc(m.name)}</b><br><span class="muted sm">${f.days} days from ${show(f.start)} (${t.name} limit ${t.freezeMax}d) \u00b7 ${esc(f.reason)} \u00b7 requested by ${esc(f.by)} on ${auditDate(f.at)} ${auditTime(f.at)}</span></span><span class="row-actions">${badge(f.status)}${gate('freeze.approve', ia('fzApprove', f.id, 'check', 'Approve freeze ' + f.id, 'ok'))}${gate('freeze.approve', ia('fzReject', f.id, 'x', 'Reject freeze ' + f.id, 'dng'))}</span></div>`; }).join('') || '<div class="muted">No requests waiting for approval.</div>'}</div></section>`;
+  return queue + `<div id="fzdone">${freezeDone()}</div>`;
+}
+const freezeAllApproved = () => FRZ().filter(f => f.status === 'APPROVED');
+const freezeApproved = () => { const q = (ui.fq || '').trim().toLowerCase(); return freezeAllApproved().filter(f => { if (!q) return true; const m = member(f.memberId); return (f.id + ' ' + (m ? m.name : '') + ' ' + f.memberId + ' ' + f.reason + ' ' + f.by + ' ' + (f.approvedBy || '')).toLowerCase().includes(q); }).sort((x, y) => (y.approvedAt || y.at).localeCompare(x.approvedAt || x.at)); };
+function freezeBody() {
+  const done = freezeApproved();
+  const pg = pgSlice('freeze', done), rows = pg.list.map(f => { const m = member(f.memberId) || { name: f.memberId, tier: '' }, t = m.tier ? main(m).tier : '';
+    return `<tr><td class="b nowrap">${f.id}</td><td><div class="b">${esc(m.name)}</div><div class="muted sm">${t ? esc(t) + ' \u00b7 ' : ''}${f.memberId}</div></td><td class="nowrap">${show(f.start)}<div class="muted sm">to ${show(addDays(f.start, f.days))}</div></td><td>${f.days} days</td><td>${esc(f.reason)}</td><td><div class="b">${esc(f.by)}</div><div class="muted sm">${auditDate(f.at)} ${auditTime(f.at)}</div></td><td><div class="b">${esc(f.approvedBy || 'Admin')}</div><div class="muted sm">${f.approvedAt ? auditDate(f.approvedAt) + ' ' + auditTime(f.approvedAt) : ''}</div></td></tr>`; }).join('') || `<tr><td colspan="7" class="empty">${ui.fq ? 'No approved requests match your search.' : 'No approved requests yet. Requests appear here once an Admin approves them.'}</td></tr>`;
+  return `<div class="table-wrap"><table class="al-table"><thead><tr><th>Request</th><th>Member</th><th>Freeze period</th><th>Days</th><th>Reason</th><th>Requested by</th><th>Approved by</th></tr></thead><tbody>${rows}</tbody></table></div>${pgFoot('freeze')}`;
+}
+function freezeDone() {
+  return `<section class="card"><div class="pad"><h3>Approved requests <span class="chip">${freezeAllApproved().length}</span></h3><p class="muted sm">Only Admin-approved freeze requests are listed here. Rejected requests are not listed.</p></div>
+    <div class="toolbar"><input type="search" id="fq" placeholder="Search request, member, reason or approver" aria-label="Search approved requests" value="${esc(ui.fq || '')}"></div>
+    <div id="fzbody">${freezeBody()}</div></section>`;
+}
+/* ---------- Excel (.xlsx) export: minimal writer, no libraries ---------- */
+const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipStore(files) {
+  const enc = new TextEncoder(), parts = [], cen = []; let off = 0;
+  const u16 = n => [n & 255, (n >> 8) & 255], u32 = n => [n & 255, (n >> 8) & 255, (n >> 16) & 255, (n >>> 24) & 255];
+  files.forEach(([name, text]) => {
+    const nm = enc.encode(name), data = enc.encode(text), crc = crc32(data);
+    const lh = new Uint8Array([0x50, 0x4b, 3, 4, ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nm.length), ...u16(0)]);
+    parts.push(lh, nm, data);
+    cen.push(new Uint8Array([0x50, 0x4b, 1, 2, ...u16(20), ...u16(20), ...u16(0x0800), ...u16(0), ...u16(0), ...u16(0x21), ...u32(crc), ...u32(data.length), ...u32(data.length), ...u16(nm.length), ...u16(0), ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
+    off += lh.length + nm.length + data.length;
+  });
+  const cdSize = cen.reduce((n, p) => n + p.length, 0), end = new Uint8Array([0x50, 0x4b, 5, 6, ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(cdSize), ...u32(off), ...u16(0)]);
+  return new Blob([...parts, ...cen, end], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+}
+const xlsxCol = i => String.fromCharCode(65 + i);
+const xmlT = v => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function xlsxBook(sheets) {
+  const sheetXml = sh => {
+    const w = sh.rows[0].map((_, c) => Math.min(48, Math.max(10, ...sh.rows.map(r => String(r[c] == null ? '' : r[c]).length + 2))));
+    const rows = sh.rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, ci) => { const ref = xlsxCol(ci) + (ri + 1), st = ri === 0 && !sh.plain ? ' s="1"' : ''; return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + xmlT(v) + '</t></is></c>'; }).join('') + '</row>').join('');
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">' + (sh.plain ? '' : '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>') + '</sheetView></sheetViews><cols>' + w.map((x, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + x + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData></worksheet>';
+  };
+  const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zipStore([
+    ['[Content_Types].xml', H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>'],
+    ['_rels/.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+    ['xl/workbook.xml', H + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((sh, i) => '<sheet name="' + xmlT(sh.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
+    ['xl/_rels/workbook.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((_, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+    ['xl/styles.xml', H + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF005EB8"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>'],
+  ].concat(sheets.map((sh, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', sheetXml(sh)])));
+}
+function downloadBlob(blob, name) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
+const MEM_XCOLS = ['Member ID', 'Full name', 'Phone', 'Email', 'Telegram', 'ID number', 'Date of birth', 'Plan', 'Billing term', 'Role', 'Main member ID', 'Relationship', 'Card ID', 'Joined', 'Expiry date', 'Status'];
+/* ---------- Excel (.xlsx) import ---------- */
+async function readXlsx(file) {
+  const buf = await file.arrayBuffer(), a = new Uint8Array(buf), dv = new DataView(buf), dec = new TextDecoder();
+  let e = -1; for (let i = a.length - 22; i >= Math.max(0, a.length - 65600); i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break; }
+  if (e < 0) throw new Error('This is not a valid .xlsx file.');
+  const n = dv.getUint16(e + 10, true), ents = {}; let p = dv.getUint32(e + 16, true);
+  for (let i = 0; i < n; i++) { const nl = dv.getUint16(p + 28, true), name = dec.decode(a.subarray(p + 46, p + 46 + nl)); ents[name] = { m: dv.getUint16(p + 10, true), cs: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true) }; p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true); }
+  const get = async name => { const en = ents[name]; if (!en) return null; const lo = en.off, st = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = a.subarray(st, st + en.cs); if (en.m === 0) return dec.decode(raw); if (en.m !== 8 || typeof DecompressionStream === 'undefined') throw new Error('Unsupported compression in this file.'); return new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); };
+  const xml = t => new DOMParser().parseFromString(t, 'application/xml');
+  const sstT = await get('xl/sharedStrings.xml'), sst = sstT ? [...xml(sstT).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const wb = await get('xl/workbook.xml'), rel = await get('xl/_rels/workbook.xml.rels'); let path = 'xl/worksheets/sheet1.xml';
+  if (wb && rel) { const sh = xml(wb).getElementsByTagName('sheet')[0], rid = sh && (sh.getAttribute('r:id') || sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id')), r = [...xml(rel).getElementsByTagName('Relationship')].find(x => x.getAttribute('Id') === rid); if (r) { const t = r.getAttribute('Target'); path = t.startsWith('/') ? t.slice(1) : 'xl/' + t; } }
+  const sx = await get(path); if (!sx) throw new Error('No worksheet found in this file.');
+  const rows = [];
+  [...xml(sx).getElementsByTagName('row')].forEach(r => { const row = []; [...r.getElementsByTagName('c')].forEach(c => { const ref = c.getAttribute('r') || '', col = ref.replace(/[0-9]/g, '').split('').reduce((x, ch) => x * 26 + ch.charCodeAt(0) - 64, 0) - 1, t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0]; let val = ''; if (t === 'inlineStr') val = [...c.getElementsByTagName('t')].map(x => x.textContent).join(''); else if (v) val = t === 's' ? (sst[+v.textContent] || '') : v.textContent; row[col < 0 ? row.length : col] = String(val).trim(); }); rows.push(Array.from(row, x => x == null ? '' : x)); });
+  return rows;
+}
+const xlIso = v => { v = String(v || '').trim(); if (!v) return ''; if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10); if (/^\d{4,6}(\.\d+)?$/.test(v)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(+v) * 864e5); return d.toISOString().slice(0, 10); } return null; };
+function importMembers(rows) {
+  const hdr = (rows[0] || []).map(h => String(h).toLowerCase().replace(/[^a-z]/g, '')), ix = (...k) => { for (const x of k) { const i = hdr.indexOf(x); if (i >= 0) return i; } return -1; };
+  const C = { name: ix('fullname', 'name'), phone: ix('phone'), email: ix('email'), tg: ix('telegram'), idn: ix('idnumber', 'id'), dob: ix('dateofbirth', 'dob'), plan: ix('plan'), term: ix('billingterm', 'term'), role: ix('role'), parent: ix('mainmemberid'), rel: ix('relationship'), joined: ix('joined'), exp: ix('expirydate', 'expiry') };
+  if (C.name < 0) throw new Error('Column "Full name" was not found. Use the sample file as a template.');
+  const g = (r, k) => C[k] < 0 ? '' : String(r[C[k]] == null ? '' : r[C[k]]).trim(), errs = [], made = { main: 0, dep: 0 };
+  let lastMain = null;
+  rows.slice(1).forEach((r, k) => {
+    const rn = k + 2; if (!r.some(x => String(x || '').trim())) return;
+    const bad = msg => { errs.push({ rn, name: g(r, 'name') || '(no name)', msg }); }, name = g(r, 'name'); if (!name) return bad('Full name is required.');
+    const isDep = /dep/i.test(g(r, 'role')) || (!g(r, 'role') && !!g(r, 'parent'));
+    const dob = xlIso(g(r, 'dob')); if (dob === null) return bad('Date of birth must be YYYY-MM-DD.');
+    if (!isDep) {
+      const phone = g(r, 'phone'); if (!phone) return bad('Phone is required for a main member.');
+      if (S.members.some(m => !m.parentId && m.name.toLowerCase() === name.toLowerCase() && m.phone === phone)) return bad('Already a member (same name and phone).');
+      const ct = parseContact(g(r, 'email') || g(r, 'tg')); if (!ct) return bad('Email or Telegram is not valid.');
+      const idn = g(r, 'idn'); if (idn && !ID_RE.test(idn)) return bad('ID number should be 4\u201320 letters, digits, spaces or dashes.');
+      const t = S.tiers.find(x => x.name.toLowerCase() === g(r, 'plan').toLowerCase()); if (!t) return bad('Plan "' + g(r, 'plan') + '" does not exist. Use: ' + S.tiers.map(x => x.name).join(', ') + '.');
+      const termT = g(r, 'term').toLowerCase(), term = termT.startsWith('y') ? 'Yearly' : !termT || termT.startsWith('m') ? 'Monthly' : null; if (!term) return bad('Billing term must be Monthly or Yearly.');
+      const jn = xlIso(g(r, 'joined')), ex = xlIso(g(r, 'exp')); if (jn === null || ex === null) return bad('Joined and Expiry must be YYYY-MM-DD.');
+      const m = { id: 'M-' + (S.seq.member++), name, phone, ...ct, idNo: idn, dob: dob || '', tier: t.name, term, branch: primaryBranch().id, card: 'RSC-' + (S.seq.card++), expiry: ex || addDays(TODAY, term === 'Yearly' ? 365 : 30), frozen: false, frozenUntil: null, joined: jn || TODAY, parentId: null, rel: null, photo: null, inside: false, lastIn: null };
+      S.members.push(m); lastMain = m; made.main++; return;
+    }
+    const pid = g(r, 'parent'), par = pid ? S.members.find(x => x.id === pid && !x.parentId) : lastMain;
+    if (!par) return bad(pid ? 'Main member ' + pid + ' was not found.' : 'No main member above this row to attach to.');
+    const rel = ['Spouse', 'Child', 'Parent', 'Sibling'].find(x => x.toLowerCase() === g(r, 'rel').toLowerCase()); if (!rel) return bad('Relationship must be Spouse, Child, Parent or Sibling.');
+    if (rel === 'Child' && !dob) return bad('Date of birth is required for a Child.');
+    const mt = tier(par.tier) || { maxDeps: 0, name: par.tier }; if (deps(par.id).length >= mt.maxDeps) return bad(mt.name + ' allows ' + mt.maxDeps + ' dependent' + (mt.maxDeps === 1 ? '' : 's') + '. Quota reached for ' + par.name + '.');
+    const d = { dob: dob || '', rel }, ad = depAdult(d), ent = ad, ph = ad ? g(r, 'phone') : '';
+    const dm = { id: 'M-' + (S.seq.member++), name, phone: ph || '\u2014', dob: d.dob, minor: !ad, entry: ent, tier: par.tier, term: par.term, card: ent ? 'RSC-' + (S.seq.card++) : '', expiry: par.expiry, frozen: false, frozenUntil: null, joined: par.joined || TODAY, parentId: par.id, rel, photo: null, inside: false, lastIn: null };
+    S.members.push(dm); made.dep++;
+  });
+  if (made.main + made.dep) { audit('Members', 'Members imported', made.main + ' main member' + (made.main === 1 ? '' : 's') + ' and ' + made.dep + ' dependent' + (made.dep === 1 ? '' : 's') + ' from Excel'); notify('payment', 'Members imported', made.main + ' main + ' + made.dep + ' dependents from Excel'); }
+  return { made, errs };
+}
+async function memImportFile(file) {
+  if (!file) return;
+  if (!can('onboard.create')) return toast(RBAC.needAction('onboard.create'), 'err');
+  if (!/\.xlsx$/i.test(file.name)) return toast('Please choose an Excel .xlsx file. Download the sample file for the layout.', 'err');
+  if (file.size > 5 * 1024 * 1024) return toast('That file is over 5 MB.', 'err');
+  try { const res = importMembers(await readXlsx(file)); ui.impRes = { ...res, file: file.name }; ui.modal = { type: 'impResult', id: '' }; ui.focus = true; render(); }
+  catch (err) { toast(err && err.message ? err.message : 'Could not read that file.', 'err'); }
+}
+function mImpResult() {
+  const r = ui.impRes || { made: { main: 0, dep: 0 }, errs: [] }, n = r.made.main + r.made.dep;
+  const list = r.errs.length ? `<div class="imp-errs"><b class="sm">Rows that were skipped</b><ul>${r.errs.slice(0, 30).map(x => `<li><span class="muted">Row ${x.rn}</span> <b>${esc(x.name)}</b> \u2014 ${esc(x.msg)}</li>`).join('')}</ul>${r.errs.length > 30 ? `<p class="muted sm">And ${r.errs.length - 30} more.</p>` : ''}</div>` : n ? '<p class="muted sm">All rows were imported. New members have been issued cards.</p>' : '<p class="muted sm">Nothing was imported.</p>';
+  return shell('Import from Excel', esc(r.file || ''), `<div class="imp-sum"><div class="imp-k ok"><b>${n}</b><span>Imported${n ? ' (' + r.made.main + ' main, ' + r.made.dep + ' dependents)' : ''}</span></div><div class="imp-k ${r.errs.length ? 'bad' : ''}"><b>${r.errs.length}</b><span>Skipped</span></div></div>${list}<div class="row-actions" style="margin-top:14px;justify-content:flex-end"><button type="button" class="btn primary" data-act="close">Done</button></div>`);
+}
+function memSampleXlsx() {
+  const plans = S.tiers.map(p => p.name);
+  const rows = [MEM_XCOLS,
+    ['', 'Sokha Chan', '012 345 678', 'sokha@example.com', '', 'ID-1234567', '1990-05-14', plans[0] || 'Silver', 'Monthly', 'Main member', '', '', '', TODAY, addDays(TODAY, 30), 'ACTIVE'],
+    ['', 'Dara Chan', '', '', '@dara_chan', '', '2012-09-02', plans[1] || plans[0] || 'Gold Family', 'Yearly', 'Dependent', '', 'Child', '', TODAY, addDays(TODAY, 365), 'ACTIVE']];
+  const help = [['Column', 'What to enter'], ['Member ID', 'Ignored on import: the system assigns M-xxxx.'], ['Full name', 'Required.'], ['Phone', 'Required for main members. Optional for dependents.'], ['Email / Telegram', 'Use either: name@email.com or @username.'], ['ID number', 'National ID or passport, 4-20 letters, digits, spaces or dashes.'], ['Date of birth', 'YYYY-MM-DD. Required for a Child dependent.'], ['Plan', 'One of: ' + plans.join(', ')], ['Billing term', 'Monthly or Yearly'], ['Role', 'Main member or Dependent'], ['Main member ID', 'Dependents only: the ID of an existing main member. Leave blank to attach the dependent to the main-member row above it.'], ['Relationship', 'Dependents only: Spouse, Child, Parent or Sibling.'], ['Card ID', 'Ignored on import: a card is issued automatically (dependents only if adult).'], ['Joined / Expiry date', 'YYYY-MM-DD. Optional: joined defaults to today; expiry defaults to 30 days (Monthly) or 365 days (Yearly).'], ['Status', 'Ignored on import: status follows the expiry date.'], ['', 'The two rows on the Members sheet are examples. Delete them before use.']];
+  downloadBlob(xlsxBook([{ name: 'Members', rows }, { name: 'Instructions', rows: help }]), 'members-sample.xlsx');
+  toast('Sample file downloaded.', 'info');
+}
+
+function tabMembers() {
+  const showReq = can('freeze.approve');   // Member Request tab: freeze approvals (Admin)
+  const mt = ui.mtab === 'access' || (ui.mtab === 'requests' && showReq) ? ui.mtab : 'members', pendN = FRZ().filter(f => f.status === 'PENDING').length;
+  const head = `<div class="page-head"><div><h2>Members</h2><p class="muted">Member directory, manual overrides and freezes at Riverside Sports Club. Click a row or Manage to open the member.</p></div></div>`;
+  const tabs = `<div class="tabs" role="tablist">${[['members', 'Members', MEMS().length], ['access', 'Member Access', null]].concat(showReq ? [['requests', 'Member Request', pendN || null]] : []).map(([id, l, n]) => `<button role="tab" class="tab ${mt === id ? 'on' : ''}" aria-selected="${mt === id}" data-act="mtab" data-id="${id}">${l}${n == null ? '' : `<span class="tab-n">${n}</span>`}</button>`).join('')}</div>`;
+  const list = `<div class="card mb-card"><div class="toolbar mb-bar"><div class="mb-search">${ico('search')}<input type="search" id="mq" placeholder="Search by name, ID, phone, card or plan" aria-label="Search members" autocomplete="off" spellcheck="false" value="${esc(ui.q || '')}"></div><span class="mb-tools" style="margin-left:auto"><span id="mbulk">${memBulk()}</span>${gate('member.import', `<button type="button" class="btn small" data-act="memSample">${ico('sheet')}Sample file</button><label class="btn small" for="memImp" tabindex="0">${ico('upload')}Import from Excel</label><input type="file" id="memImp" class="sr-only" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">`)}</span></div>
+    <div id="mtable">${memTable()}</div></div>`;
+  return head + tabs + `<div class="tab-pane">${mt === 'access' ? accessLogCard() : mt === 'requests' ? freezePanel() : list}</div>`;
+}
+const MSTAT = [['', 'All'], ['ACTIVE', 'Active'], ['EXPIRED', 'Expired'], ['SUSPENDED', 'Suspended'], ['FROZEN', 'Frozen'], ['SOON', 'Expiring soon']];
+const daysTo = iso => Math.round((new Date(iso + 'T00:00:00') - new Date(TODAY + 'T00:00:00')) / 864e5);
+const isSoon = m => status(m) === 'ACTIVE' && daysTo(main(m).expiry) <= 7;
+const memMatch = (m, k) => !k || (k === 'SOON' ? isSoon(m) : status(m) === k);
+function memCounts() { const c = {}; MSTAT.forEach(([k]) => { c[k] = MEMS().filter(m => memMatch(m, k)).length; }); return c; }
+const leftText = m => { const st = status(m), d = daysTo(main(m).expiry); return st === 'FROZEN' ? 'Frozen' : st === 'SUSPENDED' ? 'Suspended' : d < 0 ? 'Expired ' + (-d) + ' d ago' : d === 0 ? 'Ends today' : d + ' day' + (d === 1 ? '' : 's') + ' left'; };
+const MCOLS = [['name', 'Member'], ['phone', 'Phone'], ['plan', 'Plan'], ['start', 'Start', 'hide-sm'], ['end', 'End', 'hide-sm'], ['status', 'Status']];
+function memList() {
+  const q = (ui.q || '').toLowerCase(), so = ui.msort || { k: 'name', dir: 1 };
+  const val = m => { const e = main(m); return so.k === 'phone' ? (m.phone || '') : so.k === 'plan' ? e.tier : so.k === 'status' ? status(m) : so.k === 'start' ? (m.joined || '') : so.k === 'end' ? e.expiry : m.name; };
+  return MEMS().filter(m => memMatch(m, ui.ms) && (!q || [m.name, m.id, m.phone, m.card, main(m).tier, main(m).term, status(m)].join(' ').toLowerCase().includes(q))).sort((a, b) => String(val(a)).localeCompare(String(val(b))) * so.dir || a.name.localeCompare(b.name));
+}
+const memSel = () => { ui.msel = ui.msel || {}; return ui.msel; };
+const memSelN = () => { const sel = memSel(); return S.members.filter(m => sel[m.id]).length; };
+function memHead() {
+  const so = ui.msort || { k: 'name', dir: 1 }, pg = pgSlice('members', memList()).list, sel = memSel(), n = pg.filter(m => sel[m.id]).length;
+  return `<tr><th class="mt-cb"><input type="checkbox" aria-label="Select all on this page" data-act="memSelAll" ${pg.length && n === pg.length ? 'checked' : ''} ${pg.length ? '' : 'disabled'} data-ind="${n > 0 && n < pg.length ? 1 : 0}"></th>${MCOLS.map(([k, l, c]) => `<th class="${c || ''}"><button type="button" class="al-sort" data-act="msort" data-id="${k}">${l}<span>${so.k === k ? (so.dir > 0 ? '\u2191' : '\u2193') : '\u2195'}</span></button></th>`).join('')}<th class="right"><span class="sr-only">Actions</span></th></tr>`;
+}
+const memTable = () => `<div class="table-wrap"><table class="mt ${can('member.delete') ? '' : 'nosel'}"><thead id="mhead">${memHead()}</thead><tbody id="mrows">${memberRows()}</tbody></table></div><div id="mfoot">${pgFoot('members')}</div>`;
+const memBulk = () => { const n = memSelN(); return n ? gate('member.delete', `<button type="button" class="btn small danger-o" data-act="memDelSelAsk">${ico('trash')}Delete (${n})</button>`) : ''; };
+function memSync() { document.querySelectorAll('#mhead input[data-ind]').forEach(i => { i.indeterminate = i.dataset.ind === '1'; }); }
+function memRefresh() { const t = $('#mtable'); if (t) t.innerHTML = memTable(); const b = $('#mbulk'); if (b) b.innerHTML = memBulk(); memSync(); }
+function memberRows() {
+  const sel = memSel();
+  return pgSlice('members', memList()).list.map(m => { const e = main(m);
+    return `<tr class="click ${sel[m.id] ? 'sel' : ''}" data-act="${can('member.delete') ? 'memManage' : 'memProfile'}" data-id="${m.id}"><td class="mt-cb"><input type="checkbox" aria-label="Select ${esc(m.name)}" data-act="memSel" data-id="${m.id}" ${sel[m.id] ? 'checked' : ''}></td><td><div class="who">${avatar(m)}<div><div class="b">${esc(m.name)}</div><div class="muted sm">${m.id}</div></div></div></td><td>${esc(m.phone || '\u2014')}</td><td>${esc(e.tier)}<div class="muted sm">${e.term}</div></td>
+    <td class="hide-sm">${m.joined ? show(m.joined) : '<span class="muted">\u2014</span>'}</td><td class="hide-sm">${show(e.expiry)}<div class="muted sm">${leftText(m)}</div></td><td>${badge(status(m))}</td>
+    <td class="right"><span class="row-actions" style="justify-content:flex-end">${can('member.delete') ? gate('member.edit', `<button class="btn small" data-act="memManage" data-id="${m.id}">${ico('sliders')}Manage</button>`) + gate('member.delete', ia('memDelAsk', m.id, 'trash', 'Delete ' + m.name, 'dng')) : ia('memProfile', m.id, 'eye', 'View profile \u00b7 ' + m.name)}</span></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No members match.</td></tr>';
+}
+
+/* ---------- classes ---------- */
+const pad2 = n => String(n).padStart(2, '0');
+const toMin = t => { const a = String(t || '0:0').split(':'); return (+a[0]) * 60 + (+a[1] || 0); };
+const fromMin = n => pad2(Math.floor(n / 60) % 24) + ':' + pad2(n % 60);
+const mondayOf = iso => { const g = new Date(iso + 'T00:00:00').getDay(); return addDays(iso, g === 0 ? -6 : 1 - g); };
+const dayName = iso => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(iso + 'T00:00:00').getDay()];
+const sEnd = s => fromMin(toMin(s.time) + (s.minutes || 60));
+
+/* Class time log: a member's learning period (check-in to check-out) is recorded on the session, only once they tap in at the gate */
+const sStart = s => new Date(s.date + 'T' + s.time + ':00').getTime();
+const sEndMs = s => sStart(s) + (s.minutes || 60) * 60000;
+function classIn(m, nowIso) {
+  const t = new Date(nowIso).getTime();
+  S.sessions.forEach(s => {
+    if (s.cancelled || !s.booked.includes(m.id) || (s.log && s.log[m.id])) return;
+    if (t < sStart(s) - 30 * 60000 || t > sEndMs(s)) return;   // from 30 min before the start until the end of the class
+    (s.log = s.log || {})[m.id] = { in: nowIso, out: null }; if (!s.att[m.id]) s.att[m.id] = 'present';
+  });
+}
+function classOut(m, nowIso) {
+  const t = new Date(nowIso).getTime();
+  S.sessions.forEach(s => { const l = s.log && s.log[m.id]; if (l && !l.out && new Date(l.in).getTime() > t - 12 * 3600000) l.out = nowIso; });
+}
+function seedClassLogs() {
+  if (S.logSeedV === 1) return; S.logSeedV = 1; const now = Date.now();
+  const h = str => { let x = 0; for (const c of str) x = (x * 31 + c.charCodeAt(0)) >>> 0; return x; };
+  S.sessions.forEach(s => {
+    s.log = s.log || {}; if (s.cancelled) return; const st = sStart(s), en = sEndMs(s); if (st > now) return;
+    s.booked.forEach(mid => { const r = h(s.id + mid); if (r % 10 > 7) return;   // about 1 in 5 never taps in
+      const inT = Math.min(st + ((r % 19) - 12) * 60000, now - 60000), outT = now >= en ? en - ((r >> 3) % 9) * 60000 : null;
+      s.log[mid] = { in: new Date(inT).toISOString(), out: outT ? new Date(outT).toISOString() : null }; if (!s.att[mid]) s.att[mid] = 'present'; });
+  });
+}
+seedClassLogs();
+const sStatus = s => {
+  if (s.cancelled) return ['CANCELLED', 'red'];
+  const a = new Date(s.date + 'T' + s.time).getTime(), b = a + (s.minutes || 60) * 60000, now = Date.now();
+  if (now > b) return ['COMPLETED', 'grey']; if (now >= a) return ['TEACHING NOW', 'blue'];
+  return s.booked.length >= s.cap ? ['FULL', 'amber'] : ['OPEN', 'green'];
+};
+const sPill = s => { const [l, t] = sStatus(s); return `<span class="cs-st ${t}">${l}</span>`; };
+const isActive = u => String(u.status || '').toUpperCase() === 'ACTIVE';
+const activeCoaches = () => [...new Set(S.users.filter(u => u.role === 'coach' && isActive(u)).map(u => u.name))];
+const coachOff = s => { const u = S.users.find(x => x.role === 'coach' && x.name === s.coach); return !u || !isActive(u); };
+/* class form: branches the user may create in, and the rooms / coaches / plans that belong to the chosen branch */
+const classBranches = () => S.branches.filter(b => !myBranch() || b.id === myBranch());
+const branchCoaches = bid => [...new Set(S.users.filter(u => u.role === 'coach' && isActive(u) && (!bid || !u.branch || u.branch === bid)).map(u => u.name))];
+const classRooms = bid => [...new Set(S.branches.filter(b => bid ? b.id === bid : (!myBranch() || b.id === myBranch())).flatMap(b => b.rooms.filter(r => r.state !== 'maintenance').map(r => r.name)))];
+const roomFind = name => { for (const b of S.branches) { const r = b.rooms.find(x => x.name === name); if (r) return r; } return null; };
+const roomUnl = name => { const r = roomFind(name); return !!r && r.max == null; };
+const roomMax = name => { for (const b of S.branches) { const r = b.rooms.find(x => x.name === name); if (r) return +r.max || 0; } return 0; };
+const cwk = () => ui.cwk || (ui.cwk = mondayOf(TODAY));
+const classScope = () => S.sessions.filter(s => (S.role !== 'coach' || s.coach === RBAC.ROLES.coach.user) && sInScope(s));
+const weekAll = () => { const w = cwk(), e = addDays(w, 6); return classScope().filter(s => s.date >= w && s.date <= e); };
+/* Coach "My classes": status chips + card view (see classList / classCardsHtml) */
+const CCHIPS = [['all', 'All'], ['active', 'Active'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
+const chipOf = s => { const st = sStatus(s)[0]; return { all: true, active: st === 'OPEN' || st === 'TEACHING NOW' || st === 'FULL', completed: st === 'COMPLETED', cancelled: st === 'CANCELLED' }; };
+const classBase = () => { const q = (ui.cq || '').trim().toLowerCase();
+  return weekAll().filter(s => (!q || (s.title + ' ' + s.coach + ' ' + s.loc).toLowerCase().includes(q)) && (!ui.ccoach || s.coach === ui.ccoach) && (!ui.ctype || s.type === ui.ctype)); };
+const chipBar = () => { const base = classBase(), cur = ui.cchip || 'all';
+  return `<div class="cs-chips" role="group" aria-label="Filter by status">${CCHIPS.map(([k, l]) => { const n = base.filter(s => chipOf(s)[k]).length;
+    return `<button type="button" class="cs-chip ${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" data-act="cchip" data-id="${k}">${l}<b>${n}</b></button>`; }).join('')}</div>`; };
+function classCardsHtml(list) {
+  if (!list.length) return '<div class="cs-empty">No sessions match this week and filter.</div>';
+  return `<div class="cs-cards">${list.map(s => { const n = s.booked.length, full = n >= s.cap, pct = Math.min(100, Math.round(n / s.cap * 100));
+    return `<article class="cs-card ${s.cancelled ? 'cs-off' : ''}"><header><div><b>${esc(s.title)}</b><div class="muted sm">${esc(s.type)} \u00b7 ${esc(s.loc)}</div></div>${sPill(s)}</header>
+      <div class="cs-when">${ico('cal')}<span>${show(s.date)}</span>${ico('clock')}<span class="cs-mono">${s.time}\u2013${sEnd(s)}</span></div>
+      <div class="cs-cap"><span class="${full ? 'cs-fullt' : ''}">${full ? 'FULL \u2022 ' : ''}${n}/${s.cap} booked</span><div class="bar ${full ? 'full' : ''}" role="progressbar" aria-valuenow="${n}" aria-valuemax="${s.cap}" aria-label="Capacity"><i style="width:${pct}%"></i></div></div>
+      ${s.cancelled && s.cancelReason ? `<div class="muted sm">${esc(s.cancelReason)}</div>` : ''}${s.subFor ? `<div class="cs-sub">Substitute for ${esc(s.subFor)}</div>` : ''}
+      <footer>${classActs(s)}</footer></article>`; }).join('')}</div>`;
+}
+const classList = () => {
+  const q = (ui.cq || '').trim().toLowerCase();
+  if (S.role === 'coach') return classBase().filter(s => chipOf(s)[ui.cchip || 'all']).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  return weekAll().filter(s => (!q || (s.title + ' ' + s.coach + ' ' + s.loc).toLowerCase().includes(q)) && (!ui.ccoach || s.coach === ui.ccoach) && (!ui.ctype || s.type === ui.ctype)
+    && (ui.cstatus ? sStatus(s)[0] === ui.cstatus : (ui.cdone === true || sStatus(s)[0] !== 'COMPLETED'))).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+};
+const capCell = s => { const n = s.booked.length, full = n >= s.cap, pct = Math.min(100, Math.round(n / s.cap * 100));
+  return `<div class="cs-cap"><span class="${full ? 'cs-fullt' : ''}">${full ? 'FULL \u2022 ' : ''}${n}/${s.cap}${s.waitlist ? ' \u2022 ' + s.waitlist + ' Waitlist' : ''}</span><div class="bar ${full ? 'full' : ''}" role="progressbar" aria-valuenow="${n}" aria-valuemax="${s.cap}" aria-label="Capacity"><i style="width:${pct}%"></i></div></div>`; };
+const classActs = s => {
+  const st = sStatus(s)[0], dead = st === 'CANCELLED' || st === 'COMPLETED', full = s.booked.length >= s.cap;
+  return `<div class="cs-acts">${gateH('roster.view', ia('roster', s.id, 'users', 'Open roster'))}${gateH('roster.view', ia('attList', s.id, 'list', 'View attendance list (start to end date)'))}${gateH('booking.create', ia('book', s.id, 'userplus', 'Book member', '', dead || full || coachOff(s) ? 'disabled' : ''))}${gateH('class.manage', ia('subAsk', s.id, 'swap', 'Assign substitute coach', '', dead ? 'disabled' : ''))}${gateH('class.manage', ia('cancelAsk', s.id, 'ban', 'Cancel session', 'dng', dead ? 'disabled' : ''))}</div>`;
+};
+const PGI = { first: 'M18 17l-5-5 5-5 M11 17l-5-5 5-5', prev: 'M15 18l-6-6 6-6', next: 'M9 18l6-6-6-6', last: 'M6 17l5-5-5-5 M13 17l5-5-5-5', down: 'M6 9l6 6 6-6', check: 'M20 6L9 17l-5-5' };
+const pgSvg = (p, sz) => `<svg width="${sz}" height="${sz}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p.split(' M').map((d, i) => `<path d="${i ? 'M' : ''}${d}"/>`).join('')}</svg>`;
+function pagerHtml(o) {
+  const btn = ([a, l, off]) => `<button type="button" class="pg-btn icon" aria-label="${l}" ${off ? 'disabled' : ''} data-act="${o.pg}" data-id="${a}" data-k="${o.key || ''}">${pgSvg(PGI[a], 16)}</button>`;
+  return `<div class="pg-foot"><span>${o.left != null ? o.left : o.n ? 'Showing ' + (o.from + 1) + '\u2013' + o.to + ' of ' + o.n + ' ' + o.noun + '(s).' : 'No ' + o.noun + 's.'}</span>
+    <div class="pg-grp" style="gap:24px"><div class="pg-grp"><span>Rows per page</span><div class="pg-rows" style="position:relative"><button type="button" class="pg-btn" aria-haspopup="menu" aria-expanded="${!!o.menu}" data-act="${o.mn}" data-k="${o.key || ''}"><span>${o.per}</span>${pgSvg(PGI.down, 14)}</button>
+      ${o.menu ? `<div class="pg-pop" role="menu">${[5, 10, 20].map(n => `<button type="button" class="pg-pmi" role="menuitem" data-act="${o.pr}" data-id="${n}" data-k="${o.key || ''}"><span style="flex:1">${n}</span>${o.per === n ? pgSvg(PGI.check, 14) : ''}</button>`).join('')}</div>` : ''}</div></div>
+      <span>Page ${o.page} of ${o.count}</span><div class="pg-grp" style="gap:4px">${[['first', 'First page', o.page <= 1], ['prev', 'Previous page', o.page <= 1], ['next', 'Next page', o.page >= o.count], ['last', 'Last page', o.page >= o.count]].map(btn).join('')}</div></div></div>`;
+}
+function pgState(k) { ui.pgs = ui.pgs || {}; return ui.pgs[k] || (ui.pgs[k] = { page: 1, per: 10, menu: false }); }
+function pgSlice(k, all) { const st = pgState(k), count = Math.max(1, Math.ceil(all.length / st.per)); st.page = Math.min(Math.max(1, st.page), count); const from = (st.page - 1) * st.per; return { st, count, from, list: all.slice(from, from + st.per) }; }
+const pgReset = k => { pgState(k).page = 1; };
+const PG_NOUN = { roster: 'member', members: 'member', users: 'user', promos: 'promo code', audit: 'event', access: 'event', freeze: 'request' };
+const pgList = k => k === 'roster' ? rosterList(session(ui.rosterId) || { booked: [], att: {} }) : k === 'members' ? memList() : k === 'users' ? userList() : k === 'promos' ? promoList() : k === 'access' ? accessList() : k === 'freeze' ? freezeApproved() : auditSorted(auditList());
+function pgFoot(k) { const all = pgList(k), p = pgSlice(k, all); return pagerHtml({ n: all.length, from: p.from, to: p.from + p.list.length, page: p.st.page, count: p.count, per: p.st.per, menu: p.st.menu, noun: PG_NOUN[k], left: k === 'members' ? memSelN() + ' of ' + all.length + ' row(s) selected.' : null, mn: 'pgMenu', pr: 'pgPer', pg: 'pgGo', key: k }); }
+function pgRefresh(k) {
+  if (k === 'members') { memRefresh(); return; }
+  if (k === 'roster') { rosRefresh(); return; }
+  if (k === 'users') { const r = $('#urows'); if (r) r.innerHTML = userRows(); const f = $('#upg'); if (f) f.innerHTML = pgFoot('users'); }
+  else if (k === 'promos') { const r = $('#prows'); if (r) r.innerHTML = promoRows(); const f = $('#ppg'); if (f) f.innerHTML = pgFoot('promos'); }
+  else if (k === 'audit') { const b = $('#abody'); if (b) b.innerHTML = auditBody(); }
+  else if (k === 'access') { const b = $('#xbody'); if (b) b.innerHTML = accessBody(); }
+  else if (k === 'freeze') { const b = $('#fzbody'); if (b) b.innerHTML = freezeBody(); }
+}
+function classListHtml(all) {
+  const per = ui.cper || 10, count = Math.max(1, Math.ceil(all.length / per)); ui.cpage = Math.min(Math.max(1, ui.cpage || 1), count);
+  const from = (ui.cpage - 1) * per, list = all.slice(from, from + per);
+  const rows = list.map(s => `<tr class="${s.cancelled || coachOff(s) ? 'cs-off' : ''}"><td class="nowrap"><div class="b">${show(s.date)}</div><div class="muted sm cs-mono">${s.time}\u2013${sEnd(s)}</div></td>
+    <td><div class="b">${esc(s.title)}</div><div class="muted sm">${esc(s.type)}${s.cancelled && s.cancelReason ? ' \u00b7 ' + esc(s.cancelReason) : ''}</div></td><td>${esc(s.loc)}</td>
+    <td>${esc(s.coach)}${coachOff(s) ? '<div class="cs-sub">Coach inactive \u2014 assign a substitute</div>' : ''}${s.subFor ? `<div class="cs-sub">Substitute for ${esc(s.subFor)}</div>` : ''}</td><td>${capCell(s)}</td><td>${sPill(s)}</td><td class="cs-ta">${classActs(s)}</td></tr>`).join('')
+    || '<tr><td colspan="7" class="empty">No sessions match this week and filters.</td></tr>';
+  return `<div class="table-wrap"><table class="cs-table"><thead><tr><th>Date &amp; time</th><th>Class</th><th>Room</th><th>Coach</th><th>Capacity</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>` + pagerHtml({ n: all.length, from, to: from + list.length, page: ui.cpage, count, per, menu: ui.cmenu, noun: 'session', mn: 'cMenu', pr: 'cPer', pg: 'cPg' });
+}
+function classCalHtml(list) {
+  const cols = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(cwk(), i), items = list.filter(s => s.date === d);
+    return `<div class="cs-day ${d === TODAY ? 'today' : ''}"><div class="cs-dh"><span>${dayName(d)}</span><b>${+d.slice(8)}</b></div>${items.map(s => `<div class="cs-ev ${sStatus(s)[1]} ${s.cancelled ? 'cs-off' : ''}"><div class="cs-evt">${s.time}\u2013${sEnd(s)}</div><b>${esc(s.title)}</b><div class="muted sm">${esc(s.coach)} \u00b7 ${esc(s.loc)}</div><div class="cs-evf"><span>${s.booked.length}/${s.cap}</span>${sPill(s)}</div><div class="cs-eva">${classActs(s)}</div></div>`).join('') || '<div class="muted sm cs-none">No classes</div>'}</div>`; }).join('');
+  return `<div class="cs-cal">${cols}</div>`;
+}
+const classBody = () => { const l = classList(); if (S.role === 'coach') return ui.cview === 'cal' ? classCalHtml(l) : classCardsHtml(l); return ui.cview === 'cal' ? classCalHtml(l) : classListHtml(l); };
+function rosterList(s) {
+  const q = (ui.rq || '').trim().toLowerCase(), so = ui.rsort || { k: 'n', dir: 1 }, ids = s.cancelled ? s.voided || [] : s.booked, rk = mid => (s.remarks && s.remarks[mid]) || '';
+  const val = r => so.k === 'id' ? r.m.id : so.k === 'name' ? r.m.name : so.k === 'phone' ? (r.m.phone || '') : so.k === 'remark' ? rk(r.mid) : r.n;
+  return ids.map((mid, i) => ({ mid, n: i + 1, m: member(mid) })).filter(r => r.m && (!q || [r.m.id, r.m.name, r.m.phone, rk(r.mid)].join(' ').toLowerCase().includes(q)))
+    .sort((a, b) => so.k === 'n' ? (a.n - b.n) * so.dir : String(val(a)).localeCompare(String(val(b)), undefined, { numeric: true }) * so.dir || a.n - b.n);
+}
+function rosTable(s) {
+  const so = ui.rsort || { k: 'n', dir: 1 }, all = rosterList(s), p = pgSlice('roster', all), canNote = can('attendance.mark') && !s.cancelled;
+  const th = (k, l, c) => `<th class="${c || ''}"><button type="button" class="al-sort" data-act="rsort" data-id="${k}">${l}<span>${so.k === k ? (so.dir > 0 ? '\u2191' : '\u2193') : '\u2195'}</span></button></th>`;
+  const rows = p.list.map((r, i) => { const m = r.m, key = s.id + '|' + r.mid, rk = (s.remarks && s.remarks[r.mid]) || '';
+    const cell = canNote ? (ui.rkEdit === key ? `<input type="text" id="rkIn" class="rs-rk" data-remark="${key}" value="${esc(rk)}" maxlength="120" aria-label="Remark for ${esc(m.name)}" autocomplete="off">` : `<button type="button" class="rs-rkb" data-act="rkEdit" data-id="${key}" aria-label="Edit remark for ${esc(m.name)}"><span>${esc(rk)}</span>${ico('edit')}</button>`) : esc(rk);
+    return `<tr><td class="rs-n">${p.from + i + 1}</td><td>${m.id}</td><td><div class="who">${avatar(m)}<div class="b">${esc(m.name)}</div></div></td><td>${esc(m.phone || '\u2014')}</td><td class="rs-rm">${cell}</td></tr>`; }).join('') || `<tr><td colspan="5" class="empty">${ui.rq ? 'No members match.' : 'Nobody booked yet.'}</td></tr>`;
+  return `<div class="table-wrap"><table class="cs-table rs-table"><thead><tr>${th('n', '#', 'rs-n')}${th('id', 'Member ID')}${th('name', 'Name')}${th('phone', 'Phone')}${th('remark', 'Remark')}</tr></thead><tbody>${rows}</tbody></table></div>${pgFoot('roster')}`;
+}
+function rosRefresh() { const t = $('#rtable'), s = session(ui.rosterId); if (t && s) t.innerHTML = rosTable(s); }
+function saveRemark(sid, mid, v) { const x = session(sid); if (!x || !can('attendance.mark')) return; x.remarks = x.remarks || {}; v = String(v).trim().slice(0, 120); if (v) x.remarks[mid] = v; else delete x.remarks[mid]; save(); }
+/* ---------- Attendance list: every day of a class, from its start date to its end date ---------- */
+function seriesOf(s) {
+  const same = x => s.series ? x.series === s.series : (!x.series && x.title === s.title && x.time === s.time && x.loc === s.loc && (x.minutes || 60) === (s.minutes || 60));
+  const list = S.sessions.filter(same).sort((p, q) => p.date.localeCompare(q.date));
+  return list.length ? list : [s];
+}
+const hmOf = ms => { const d = new Date(ms); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+function attPeople(s, ser) {
+  const q = (ui.atq || '').trim().toLowerCase();
+  return [...new Set([...(s.cancelled ? s.voided || [] : s.booked), ...ser.flatMap(x => x.booked)])].map(member).filter(m => m && (!q || [m.id, m.name, m.phone].join(' ').toLowerCase().includes(q)));
+}
+function attTable(s) {
+  const ser = seriesOf(s), canMark = can('attendance.mark'), needM = RBAC.needAction('attendance.mark'), ppl = attPeople(s, ser);
+  const cell = (x, m) => {
+    const d = show(x.date);
+    if (x.cancelled) return `<td class="at-c"><span class="at off" title="${esc(d + ' \u00b7 Cancelled')}">\u2013</span></td>`;
+    if (!x.booked.includes(m.id)) return `<td class="at-c"><span class="at na" title="${esc(d + ' \u00b7 Not booked')}">\u00b7</span></td>`;
+    const v = x.att[m.id], l = x.log && x.log[m.id], fut = x.date > TODAY, lab = v === 'present' ? 'Present' : v === 'noshow' ? 'No-show' : 'Not marked';
+    const tip = d + ' \u00b7 ' + lab + (l ? ' \u00b7 ' + hmOf(new Date(l.in).getTime()) + (l.out ? '\u2013' + hmOf(new Date(l.out).getTime()) : '') : '') + (fut ? ' \u00b7 Not started yet' : '');
+    return `<td class="at-c"><button type="button" class="at ${v === 'present' ? 'ok' : v === 'noshow' ? 'no' : ''}" data-act="attendCell" data-id="${x.id}|${m.id}" title="${esc(canMark ? tip : needM)}" aria-label="${esc(m.name + ', ' + tip)}" ${!canMark || fut ? 'disabled' : ''}>${v === 'present' ? ico('check') : v === 'noshow' ? ico('x') : ''}</button></td>`;
+  };
+  const rows = ppl.map((m, i) => { const due = ser.filter(x => x.booked.includes(m.id) && !x.cancelled && x.date <= TODAY), pr = due.filter(x => x.att[m.id] === 'present').length;
+    return `<tr><td class="rs-n">${i + 1}</td><td class="at-m">${m.id}</td><td><div class="who">${avatar(m)}<div class="b">${esc(m.name)}</div></div></td>${ser.map(x => cell(x, m)).join('')}<td class="cs-ta"><b>${pr}</b><span class="muted"> / ${due.length}</span></td></tr>`; }).join('') || `<tr><td colspan="${4 + ser.length}" class="empty">${ui.atq ? 'No members match.' : 'Nobody booked yet.'}</td></tr>`;
+  const heads = ser.map(x => `<th class="at-h${x.id === s.id ? ' cur' : ''}${x.cancelled ? ' off' : ''}" title="${esc(show(x.date))}"><b>${dayName(x.date)}</b><span>${show(x.date).slice(0, 6)}</span></th>`).join('');
+  return `<div class="table-wrap at-wrap"><table class="cs-table at-table"><thead><tr><th class="rs-n">#</th><th>Member ID</th><th>Name</th>${heads}<th class="cs-ta">Attended</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function attRefresh() { const t = $('#atable'), s = session(ui.attId); if (t && s) t.innerHTML = attTable(s); }
+function attPage(s) {
+  const ser = seriesOf(s), first = ser[0].date, last = ser[ser.length - 1].date, held = ser.filter(x => !x.cancelled && x.date <= TODAY);
+  const slots = held.reduce((n, x) => n + x.booked.length, 0), pres = held.reduce((n, x) => n + Object.entries(x.att).filter(([id, v]) => v === 'present' && x.booked.includes(id)).length, 0);
+  const people = new Set(ser.flatMap(x => x.booked)).size;
+  return `<div class="page-head"><div><button class="btn small" data-act="rosterBack">${ico('left')}Back to classes</button><h2 style="margin-top:10px">${esc(s.title)} \u00b7 Attendance</h2><p class="muted">${show(first)} \u2013 ${show(last)} \u00b7 ${ser.length} day${ser.length === 1 ? '' : 's'} \u00b7 ${s.time}\u2013${sEnd(s)} \u00b7 ${esc(s.loc)} \u00b7 Coach ${esc(s.coach)}</p></div>
+    <div class="row-actions">${gateH('roster.view', `<button class="btn" data-act="roster" data-id="${s.id}">${ico('users')}Open roster</button>`)}</div></div>
+  <div class="grid g4">${kpi('Course days', ser.length, held.length + ' held so far')}${kpi('Members', people, 'booked on any day')}${kpi('Present marks', pres, 'across held days')}${kpi('Attendance rate', slots ? Math.round(pres / slots * 100) + '%' : '\u2014', 'present of booked seats')}</div>
+  <div class="card" style="margin-top:16px"><div class="toolbar mb-bar"><div class="mb-search">${ico('search')}<input type="search" id="atq" placeholder="Search member, phone" aria-label="Search attendance list" autocomplete="off" spellcheck="false" value="${esc(ui.atq || '')}"></div></div>
+  <div class="at-lg muted sm">Click a day to mark it: present, then no-show, then clear. Days that have not started are locked. Hover a day for the check-in time.</div>
+  <div id="atable">${attTable(s)}</div></div>`;
+}
+function rosterPage(s) {
+  const n = s.booked.length, full = n >= s.cap, vals = Object.values(s.att), pres = vals.filter(x => x === 'present').length, nos = vals.filter(x => x === 'noshow').length, pct = Math.min(100, Math.round(n / s.cap * 100));
+  const dead = sStatus(s)[0] === 'CANCELLED' || sStatus(s)[0] === 'COMPLETED';
+  return `<div class="page-head"><div><button class="btn small" data-act="rosterBack">${ico('left')}Back to classes</button><h2 style="margin-top:10px">${esc(s.title)} \u00b7 Roster</h2><p class="muted">${show(s.date)} \u00b7 ${s.time}\u2013${sEnd(s)} \u00b7 ${esc(s.loc)} \u00b7 Coach ${esc(s.coach)}${s.subFor ? ' (substitute for ' + esc(s.subFor) + ')' : ''}</p></div>
+    <div class="row-actions">${sPill(s)}${gateH('booking.create', `<button class="btn primary" data-act="book" data-id="${s.id}" ${dead || full ? 'disabled' : ''}>${ico('plus')}Book member</button>`)}</div></div>
+  <div class="grid g4">${kpi('Booked seats', n + ' / ' + s.cap, full ? 'class is full' : (s.cap - n) + ' spots left')}${kpi('Present', pres, 'marked present')}${kpi('No-shows', nos, 'marked no-show')}${kpi('Waitlist', s.waitlist || 0, 'waiting for a spot')}</div>
+  <div class="card" style="margin-top:16px"><div class="cs-tool"><div style="flex:1;min-width:220px"><div class="sm" style="display:flex;justify-content:space-between"><b>${n} / ${s.cap} booked</b>${full ? badge('FULL') : '<span class="muted">' + (s.cap - n) + ' spots left</span>'}</div><div class="bar ${full ? 'full' : ''}" style="margin-top:6px" role="progressbar" aria-valuenow="${n}" aria-valuemax="${s.cap}" aria-label="Capacity"><i style="width:${pct}%"></i></div></div></div>
+  <div class="toolbar mb-bar"><div class="mb-search">${ico('search')}<input type="search" id="rq" placeholder="Search member, phone, remark" aria-label="Search roster" autocomplete="off" spellcheck="false" value="${esc(ui.rq || '')}"></div></div>
+  <div id="rtable">${rosTable(s)}</div></div>`;
+}
+function tabClasses() {
+  if (ui.attId) { const as = session(ui.attId); if (as) return attPage(as); ui.attId = null; }
+  if (ui.rosterId) { const rs = session(ui.rosterId); if (rs) return rosterPage(rs); ui.rosterId = null; }
+  const all = weekAll(), live = all.filter(s => !s.cancelled), seats = live.reduce((n, s) => n + s.cap, 0), taken = live.reduce((n, s) => n + s.booked.length, 0);
+  const w = cwk(), label = show(w).slice(0, 6) + ' \u2013 ' + show(addDays(w, 6)), coaches = activeCoaches();
+  const own = S.role === 'coach';
+  return `<div class="page-head"><div><h2>${own ? 'My classes' : 'Classes'}</h2><p class="muted">${own ? 'Your own sessions \u2014 open a roster to mark attendance.' : 'Schedule classes and courts, manage coaches and watch capacity. Capacity is enforced on every booking.'}</p></div>
+    <div class="row-actions">${gateH('booking.create', `<button class="btn" data-act="quickBook">${ico('cal')}Quick book</button>`)}${gateH('class.manage', `<button class="btn primary" data-act="classNew">${ico('plus')}Create class</button>`)}</div></div>
+  <div class="grid g4">${kpi('Sessions this week', live.length, 'scheduled')}${kpi('Booked seats', taken + ' / ' + seats, 'across the week')}${kpi('Fill rate', seats ? Math.round(taken / seats * 100) + '%' : '\u2014', 'average capacity used')}${kpi('Cancelled', all.length - live.length, 'this week')}</div>
+  <div class="card" style="margin-top:16px"><div class="cs-tool"><div class="cs-wk"><button class="icon-btn bd" data-act="cwk" data-id="-1" aria-label="Previous week">${ico('left')}</button><button class="btn small" data-act="cwk" data-id="0">Today</button><button class="icon-btn bd" data-act="cwk" data-id="1" aria-label="Next week">${ico('right')}</button><b class="cs-wl">${esc(label)}</b></div>
+    <div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="cq" placeholder="Search class, coach, room" aria-label="Search sessions" value="${esc(ui.cq || '')}"></div>
+    ${own ? '' : `<select id="ccoach" aria-label="Coach"><option value="">All coaches</option>${coaches.map(c => `<option ${ui.ccoach === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
+    ${own ? '' : `<select id="cstatus" aria-label="Status"><option value="">All statuses</option>${['OPEN', 'TEACHING NOW', 'FULL', 'COMPLETED', 'CANCELLED'].map(c => `<option ${ui.cstatus === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`}
+    <select id="ctype" aria-label="Type"><option value="">Classes &amp; courts</option><option ${ui.ctype === 'Class' ? 'selected' : ''} value="Class">Classes</option><option ${ui.ctype === 'Court' ? 'selected' : ''} value="Court">Courts</option></select>
+    ${own ? '' : `<label class="cs-chk"><input type="checkbox" id="cdone" ${ui.cdone === true ? 'checked' : ''}>Show completed</label>`}
+    <div class="cs-seg" role="group" aria-label="View">${(own ? [['card', 'Card', 'list'], ['cal', 'Calendar', 'cal']] : [['list', 'List', 'list'], ['cal', 'Calendar', 'cal']]).map(v => `<button type="button" class="${(ui.cview || (own ? 'card' : 'list')) === v[0] ? 'on' : ''}" aria-pressed="${(ui.cview || (own ? 'card' : 'list')) === v[0]}" data-act="cview" data-id="${v[0]}">${ico(v[2])}${v[1]}</button>`).join('')}</div></div></div>
+    ${own ? `<div class="cs-chipbar" id="cchips">${chipBar()}</div>` : ''}<div id="cbody">${classBody()}</div></div>`;
+}
+/* create-class drawer */
+const blankClass = () => { const bid = myBranch() || primaryBranch().id; return ({ branch: bid, title: '', type: 'Class', coach: branchCoaches(bid)[0] || '', date: addDays(TODAY, 1), endDate: addDays(TODAY, 1), start: '09:00', end: '10:00', room: classRooms(bid)[0] || '', cap: '15', recur: false, days: [1, 3, 5], weeks: '4', plans: S.tiers.filter(t => tierAt(t, bid)).map(t => t.name) }); };
+function classOcc(c) {
+  if (!c.date) return []; if (!c.recur) return [c.date];
+  const out = [], end = c.endDate || c.date; if (end < c.date) return [];
+  for (let i = 0; i <= 180; i++) { const d = addDays(c.date, i); if (d > end) break; if (c.days.includes(new Date(d + 'T00:00:00').getDay())) out.push(d); } return out;
+}
+const classConf = (c, occ, ignoreId) => {
+  const a = toMin(c.start), b = toMin(c.end), out = []; if (!(b > a)) return out;
+  occ.forEach(d => S.sessions.forEach(x => {
+    if (x.cancelled || x.id === ignoreId || x.date !== d) return;
+    const xa = toMin(x.time), xb = xa + (x.minutes || 60); if (!(a < xb && b > xa)) return;
+    if (c.coach && x.coach === c.coach) out.push({ d, x, what: `Coach ${c.coach} is already teaching ${x.title}` });
+    else if (c.room && x.loc === c.room) out.push({ d, x, what: `${c.room} is already booked for ${x.title}` });
+  })); return out;
+};
+function rerenderDrawer() {
+  const root = $('#drawerRoot'), b = root.querySelector('.dl-body'), y = b ? b.scrollTop : 0, a = document.activeElement, k = a && a.dataset ? a.dataset.cf : null;
+  root.classList.add('still'); root.innerHTML = dClass();
+  const n = root.querySelector('.dl-body'); if (n) n.scrollTop = y;
+  if (k) { const f = root.querySelector('[data-cf="' + k + '"]'); if (f) f.focus(); }
+}
+function dClass() {
+  const c = ui.cf, occ = classOcc(c), conf = classConf(c, occ), rooms = classRooms(c.branch), coaches = branchCoaches(c.branch), brs = classBranches();
+  const sel = (k, items) => `<select data-cf="${k}">${items.map(i => `<option ${String(c[k]) === String(Array.isArray(i) ? i[0] : i) ? 'selected' : ''} value="${esc(Array.isArray(i) ? i[0] : i)}">${esc(Array.isArray(i) ? i[1] : i)}</option>`).join('')}</select>`;
+  const fld = (label, inner) => `<label class="cs-f"><span>${label}</span>${inner}</label>`;
+  const banner = conf.length ? `<div class="cs-conf" role="alert"><span>${ico('alert')}</span><div><b>Scheduling conflict${conf.length > 1 ? 's' : ''} detected</b>${conf.slice(0, 3).map(x => `<div>${esc(x.what)} on <b>${show(x.d)}</b> (${x.x.time}\u2013${sEnd(x.x)}, ${esc(x.x.loc)}).</div>`).join('')}${conf.length > 3 ? `<div>+ ${conf.length - 3} more conflicts.</div>` : ''}<div class="sm">Change the coach, room or time to continue.</div></div></div>`
+    : (c.coach && c.room && occ.length && toMin(c.end) > toMin(c.start) ? `<div class="cs-ok" role="status">${ico('check')}<span>No conflicts for ${occ.length} session${occ.length === 1 ? '' : 's'}: coach and room are free.</span></div>` : '');
+  const chip = t => { const on = c.plans.includes(t.name); return `<button type="button" class="cs-pc ${on ? 'on' : ''}" aria-pressed="${on}" data-act="cfPlan" data-id="${esc(t.name)}">${on ? ico('tick') : ''}${esc(t.name)}</button>`; };
+  const days = [['Mon', 1], ['Tue', 2], ['Wed', 3], ['Thu', 4], ['Fri', 5], ['Sat', 6], ['Sun', 0]].map(([l, v]) => `<button type="button" class="${c.days.includes(v) ? 'on' : ''}" aria-pressed="${c.days.includes(v)}" data-act="cfDay" data-id="${v}">${l}</button>`).join('');
+  const first = occ[0] ? show(occ[0]) : 'the selected date', rmx = roomMax(c.room), overCap = rmx > 0 && +c.cap > rmx;
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right cs-drawer" role="dialog" aria-modal="true" aria-label="Create class">
+    <header class="dl-head"><div><h2>Create class</h2><p class="muted sm">Creates the class ready for booking in one step. Conflicts are checked automatically.</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="class" autocomplete="off"><div class="dl-body cs-db">
+      <div class="cs-sec">Class details</div>
+      <div class="cs-g2">${fld('Class name', `<input type="text" data-cf="title" value="${esc(c.title)}" placeholder="e.g. Morning HIIT, Pilates Core" maxlength="40">`)}${fld('Assigned coach', coaches.length ? sel('coach', coaches) : '<select disabled><option>No active coaches</option></select><small class="muted">Add or activate a coach in User &amp; access.</small>')}</div>
+      <div class="cs-sec">When &amp; where</div>
+      <div class="cs-g2">${fld('Start date', `<input type="date" data-cf="date" value="${c.date}">`)}${fld('End date', `<input type="date" data-cf="endDate" value="${c.recur ? c.endDate : c.date}" min="${c.date}" ${c.recur ? '' : 'disabled title="Turn on Repeat weekly to use a date range"'}>`)}</div>
+      <div class="cs-g2">${fld('Start time', `<input type="time" data-cf="start" value="${c.start}">`)}${fld('End time', `<input type="time" data-cf="end" value="${c.end}">`)}</div>
+      <div class="muted cs-s">The class moves to COMPLETED automatically after its end time.</div>
+      ${fld('Branch', brs.length > 1 ? sel('branch', brs.map(b => [b.id, b.name])) : `<select disabled><option>${esc((brs[0] || {}).name || '\u2014')}</option></select>`)}
+      <div class="cs-g2">${fld('Room / studio', sel('room', rooms.map(n => [n, n + (roomUnl(n) ? ' \u00b7 Unlimited' : roomMax(n) ? ' \u00b7 max ' + roomMax(n) : '')])) + (roomUnl(c.room) ? '<small class="cs-unl">' + ico('tick') + 'Unlimited room: no capacity limit</small>' : ''))}${fld('Capacity (max spots)', `<input type="number" data-cf="cap" min="1" ${rmx ? 'max="' + rmx + '"' : ''} class="${overCap ? 'invalid' : ''}" value="${esc(c.cap)}"><small class="${overCap ? 'cs-bad' : 'muted'}">${rmx ? esc(c.room) + ' holds up to ' + rmx + (overCap ? ' \u2014 capacity can\u2019t exceed this' : '') : (roomUnl(c.room) ? esc(c.room) + ' is an unlimited room \u2014 set any class capacity you need' : 'No room capacity set')}</small>`)}</div>
+      <div class="cs-swr"><div><b>Repeat weekly</b><div class="muted cs-s">Create the same session on several days.</div></div><label class="sw2"><input type="checkbox" role="switch" data-act="cfRecur" ${c.recur ? 'checked' : ''} aria-label="Repeat weekly"><i></i></label></div>
+      ${c.recur ? `<div class="cs-f"><span>Repeat on</span><div class="cs-days">${days}</div><small class="muted">${occ.length ? occ.length + ' session' + (occ.length === 1 ? '' : 's') + ' from ' + show(occ[0]) + ' to ' + show(occ[occ.length - 1]) : 'No dates match these days in the range.'}</small></div>` : ''}
+      ${banner}
+      <div class="cs-sec">Eligible membership plans</div>
+      <div class="cs-pk" role="group" aria-label="Eligible plans">${S.tiers.filter(t => tierAt(t, c.branch)).map(chip).join('')}</div>
+      <div class="muted cs-s">Eligibility is based on an active membership only.</div>
+      <div class="cs-ntf" role="note"><div class="cs-ntfh">${ico('check')}<b>Notifications sent automatically on Create</b></div>
+        <div class="cs-ntfr"><span class="cs-ntfk">Coach</span><span><b>${esc(c.coach || 'Assigned coach')}</b> is told about the new class: ${esc(c.title.trim() || 'Class name')}, ${esc(first)}, ${esc(c.start)}\u2013${esc(c.end)}, ${esc(c.room)}.</span></div>
+        <div class="cs-ntfr"><span class="cs-ntfk">Front Desk</span><span>Told the class is open for member bookings (${esc(c.cap || '0')} spots).</span></div></div>
+    </div>
+    <footer class="dl-foot cs-df"><span class="cs-err" data-err></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('class.manage', `<button class="btn primary" type="submit" ${conf.length || overCap ? 'disabled' : ''}>Create Class &amp; Notify</button>`)}</span></footer></form></aside>`;
+}
+function subOpts(s) {
+  const q = (ui.subQ || '').trim().toLowerCase();
+  return branchCoaches(roomBranch(s.loc)).filter(c => c !== s.coach).map(c => { const u = S.users.find(x => x.name === c && x.role === 'coach') || {}; return { c, u, bad: classConf({ start: s.time, end: sEnd(s), coach: c, room: '' }, [s.date], s.id)[0] }; })
+    .filter(o => (!ui.subAvail || !o.bad) && (!q || (o.c + ' ' + (o.u.branch ? branchName(o.u.branch) : '')).toLowerCase().includes(q)));
+}
+function subRows(s) {
+  const list = subOpts(s);
+  if (!list.length) return `<div class="qb-empty">${ico('users')}<b>No coach found</b><span>Try another search or clear the filter.</span></div>`;
+  return list.map(o => { const on = ui.subCoach === o.c, av = o.u.photo ? `<span class="av"><img src="${o.u.photo}" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:0"></span>` : `<span class="av">${esc(initials(o.c))}</span>`;
+    return `<button type="button" class="qb-row sb-row${on ? ' sel' : ''}${o.bad ? ' off' : ''}" data-act="subPick" data-id="${esc(o.c)}" ${o.bad ? 'disabled' : ''} role="radio" aria-checked="${on}">${av}<span class="qb-t"><b>${esc(o.c)}</b><span class="sm ${o.bad ? 'sb-busy' : 'sb-ok'}">${o.bad ? 'Busy: ' + esc(o.bad.x.title) + ' ' + o.bad.x.time : 'Available'}</span></span>${o.u.branch ? `<span class="chip">${esc(branchName(o.u.branch))}</span>` : ''}<span class="sb-radio" aria-hidden="true">${on ? ico('tick') : ''}</span></button>`; }).join('');
+}
+function mSub(id) {
+  const s = session(id); if (!s) return '';
+  const pick = ui.subCoach;
+  const body = `<div class="qb">
+    <div class="qb-who sb-sum"><span class="sb-ic">${ico('cal')}</span><div><b>${esc(s.title)}</b><div class="muted sm">${show(s.date)} \u00b7 ${s.time}\u2013${sEnd(s)} \u00b7 ${esc(s.loc)}</div></div><div class="sb-cur"><span class="muted sm">Current coach</span><b>${esc(s.coach)}</b></div></div>
+    <div class="qb-filters"><div class="cbx-search qb-search qb-ss">${ico('search')}<input type="text" id="sbq" value="${esc(ui.subQ || '')}" placeholder="Search coach" autocomplete="off"></div><label class="qb-av"><input type="checkbox" id="sbAvail" ${ui.subAvail ? 'checked' : ''}>Available only</label></div>
+    <div class="qb-list" id="sbList" role="radiogroup" aria-label="Substitute coach">${subRows(s)}</div>
+    <div class="qb-foot"><span class="muted sm">${pick ? `<b>${esc(pick)}</b> takes over. ` : ''}Booked members keep their bookings.</span><span class="row-actions"><button type="button" class="btn" data-act="close">Cancel</button><button type="button" class="btn primary" data-act="subGo" data-id="${s.id}" ${pick ? '' : 'disabled'}>Assign coach</button></span></div></div>`;
+  return shell('Assign substitute coach', 'Pick an available coach to take over this session.', body);
+}
+function mCancelClass(id) {
+  const s = session(id); if (!s) return '';
+  return alertDlg({ tone: 'warn', icon: 'alert', title: 'Cancel this session?', text: 'Cancelling marks the session CANCELLED and sends an alert to the coach and Front Desk. Members are not notified automatically.', target: adWho(`<span class="av">${ico('cal')}</span>`, s.title, show(s.date) + ' ' + s.time + '\u2013' + sEnd(s) + ' \u00b7 ' + esc(s.loc)),
+    extra: `<div class="cs-impact"><div><b>${s.booked.length}</b><span>booked members</span></div><div><b>${s.waitlist || 0}</b><span>on waitlist</span></div><div><b>Coach + Front Desk</b><span>alert recipients</span></div></div><div class="f" style="margin-top:12px"><label>Reason (included in the alert)<input type="text" id="cancelReason" value="${esc(ui.cancelReason || '')}" placeholder="e.g. Coach unavailable"></label></div>`, cancel: 'Keep session', act: 'cancelGo', id: s.id, confirm: 'Cancel session' });
+}
+
+/* ---------- receipts & income ---------- */
+function bars(vals, labels, hl, fv) {
+  const W = 640, H = 170, max = Math.max(...vals, 1) * 1.12, bw = (W - 30) / vals.length;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H + 26}" role="img" aria-label="Bar chart">`;
+  [0, .5, 1].forEach(g => { const y = H - g * (H - 14); s += `<line x1="30" x2="${W}" y1="${y}" y2="${y}" stroke="#e3e6eb"/><text x="26" y="${y + 4}" text-anchor="end">${fv(max * g)}</text>`; });
+  vals.forEach((v, i) => { const h = v / max * (H - 14), x = 30 + i * bw + bw * .2, w = bw * .6;
+    s += `<rect x="${x}" y="${H - h}" width="${w}" height="${h}" rx="3" fill="${i === hl ? '#005EB8' : '#a1a1aa'}"><title>${labels[i]}: ${fv(v)}</title></rect><text x="${x + w / 2}" y="${H - h - 4}" text-anchor="middle" style="font-weight:600;fill:#14181f">${fv(v)}</text><text x="${x + w / 2}" y="${H + 16}" text-anchor="middle">${labels[i]}</text>`; });
+  return s + '</svg>';
+}
+const recTable = rows => `<div class="table-wrap"><table><thead><tr><th>Receipt</th><th>Member</th><th class="hide-sm">Type</th><th>Method</th><th>Total</th><th class="hide-sm">Date</th></tr></thead><tbody>${rows.map(r => `<tr class="click" data-act="receipt" data-id="${r.id}"><td class="b">${r.id}</td><td>${esc(member(r.memberId)?.name || r.memberId)}<div class="muted sm">${esc(r.tier)} ${r.term}</div></td><td class="hide-sm">${r.kind}</td><td>${r.method}</td><td class="b">${money(r.total)}</td><td class="hide-sm">${show(r.date)} ${showT(r.at)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">No receipts.</td></tr>'}</tbody></table></div>`;
+function shiftBlock() {
+  const t = todayReceipts(), by = m => t.filter(r => r.method === m).reduce((n, r) => n + r.total, 0);
+  return `<div class="card pad"><h3>Today's shift receipts</h3><p class="muted sm" style="margin-bottom:12px">${show(TODAY)} · ${t.length} receipts</p>
+    <div class="grid g4" style="gap:12px">${['Cash', 'KHQR', 'Card'].map(m => `<div class="kpi"><div class="l">${m}</div><div class="v" style="font-size:22px">${money(by(m))}</div></div>`).join('')}<div class="kpi"><div class="l">Shift total</div><div class="v" style="font-size:22px">${money(t.reduce((n, r) => n + r.total, 0))}</div></div></div></div>
+    <div class="card" style="margin-top:16px">${recTable([...t].reverse())}</div>`;
+}
+const mshort = i => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); return d.toLocaleDateString('en-GB', { month: 'short' }); };
+const mkey = i => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+function tabMemReport() {
+  const all = MEMS(), mains = all.filter(m => !m.parentId), st = x => all.filter(m => status(m) === x).length;
+  const act = st('ACTIVE'), exp = st('EXPIRED'), frz = st('FROZEN'), inn = all.filter(m => m.inside).length;
+  const soon = mains.filter(m => status(m) === 'ACTIVE' && m.expiry <= addDays(TODAY, 30)).sort((a, b) => a.expiry.localeCompare(b.expiry));
+  const byPlan = S.tiers.map(t => [t.name, all.filter(m => main(m).tier === t.name).length]), mx = Math.max(1, ...byPlan.map(x => x[1]));
+  const stat = [['ACTIVE', act], ['EXPIRED', exp], ['FROZEN', frz]], tot = Math.max(1, all.length);
+  const due = [0, 1, 2, 3, 4, 5].map(i => mains.filter(m => m.expiry.slice(0, 7) === mkey(i)).length);
+  const left = d => Math.max(0, Math.round((new Date(d) - new Date(TODAY)) / 864e5));
+  const [pa, pb] = periodRange(), joinedN = all.filter(m => m.joined && inPer(m.joined, pa, pb)).length, renewN = RCP().filter(r => r.kind === 'Renewal' && paid(r) && inPer(r.date, pa, pb)).length, inN = VIS().filter(v => v.type === 'IN' && inPer(visitDay(v), pa, pb)).length, deniedN = S.visits.filter(v => v.type === 'DENIED' && inPer(visitDay(v), pa, pb)).length;
+  return `<div class="page-head"><div><h2>Member report</h2><p class="muted">Membership status, plan mix and upcoming renewals across the club.</p></div></div>${periodBar()}
+  <div class="grid g4">${kpi('New members', joinedN, periodLabel().toLowerCase())}${kpi('Renewals', renewN, periodLabel().toLowerCase())}${kpi('Check-ins', inN, deniedN + ' denied \u00b7 ' + periodLabel().toLowerCase())}${kpi('Total members', all.length, mains.length + ' primary \u00b7 ' + (all.length - mains.length) + ' dependents')}</div>
+  <div class="grid g4" style="margin-top:16px">${kpi('Active', act, Math.round(act / tot * 100) + '% of members')}${kpi('Expiring \u2264 30 days', soon.length, 'renewal chances')}${kpi('Expired / frozen', exp + frz, exp + ' expired \u00b7 ' + frz + ' frozen')}${kpi('Inside now', inn, 'live from card gate')}</div>
+  <div class="grid g2" style="margin-top:16px"><div class="card pad"><h3>Members by plan</h3><div class="list" style="margin-top:8px">${byPlan.map(([n, v]) => `<div><span class="b" style="min-width:100px">${esc(n)}</span><span style="flex:1;margin:0 12px"><span class="bar" style="display:block"><i style="width:${v / mx * 100}%"></i></span></span><b>${v}</b></div>`).join('')}</div>
+    <h3 style="margin-top:16px">By status</h3><div class="list" style="margin-top:8px">${stat.map(([n, v]) => `<div><span style="min-width:100px">${badge(n)}</span><span style="flex:1;margin:0 12px"><span class="bar" style="display:block"><i style="width:${v / tot * 100}%"></i></span></span><b>${v}</b></div>`).join('')}<div><span class="muted">Inside the club now</span><b>${inn}</b></div></div></div>
+  <div class="card pad"><h3>Renewals due</h3><p class="muted sm">Primary memberships expiring in the next 6 months</p>${bars(due, [0, 1, 2, 3, 4, 5].map(mshort), 0, v => String(v))}</div></div>
+  <div class="card" style="margin-top:16px"><div class="pad"><h3>Expiring soon <span class="chip">${soon.length}</span></h3><p class="muted sm">Active memberships ending within 30 days.</p></div>
+    <div class="table-wrap"><table class="al-table"><thead><tr><th>Member</th><th>Plan</th><th>Expires</th><th>Days left</th></tr></thead><tbody>${soon.map(m => `<tr><td><div class="who">${avatar(m)}<div><div class="b">${esc(m.name)}</div><div class="muted sm">${m.id}</div></div></div></td><td>${esc(m.tier)}<div class="muted sm">${m.term}</div></td><td>${show(m.expiry)}</td><td>${left(m.expiry)} days</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No memberships expire in the next 30 days.</td></tr>'}</tbody></table></div></div>`;
+}
+/* ---------- shared period filter (Today / Week / Month / Custom) ---------- */
+const PER = [['day', 'Today'], ['week', 'This week'], ['month', 'This month'], ['custom', 'Custom']];
+function periodRange() {
+  const rng = PER.some(p => p[0] === ui.rng) ? ui.rng : 'month';
+  if (rng === 'day') return [TODAY, TODAY];
+  if (rng === 'week') { const off = (new Date(TODAY + 'T00:00:00').getDay() + 6) % 7; return [addDays(TODAY, -off), TODAY]; }
+  if (rng === 'month') return [TODAY.slice(0, 8) + '01', TODAY];
+  const a = ui.pfrom || addDays(TODAY, -6), b = ui.pto || TODAY; return a <= b ? [a, b] : [b, a];
+}
+const periodLabel = () => (PER.find(p => p[0] === ui.rng) || PER[2])[1];
+const nDays = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 864e5) + 1;
+const inPer = (iso, a, b) => iso >= a && iso <= b;
+const visitDay = v => fmtISO(new Date(v.t));
+function periodBar() {
+  const r = ui.rng || 'month', [a, b] = periodRange();
+  const seg = PER.map(([k, l]) => `<button type="button" class="${r === k ? 'on' : ''}" role="tab" aria-selected="${r === k}" data-act="per" data-id="${k}">${l}</button>`).join('');
+  const custom = r === 'custom' ? `<label class="ir-dt"><input type="date" id="pfrom" aria-label="Start date" value="${a}"></label><span class="muted sm">to</span><label class="ir-dt"><input type="date" id="pto" aria-label="End date" value="${b}"></label>` : '';
+  return `<div class="ir-bar"><div class="ir-seg" role="tablist" aria-label="Period">${seg}</div>${custom}<span class="muted sm">${show(a)}${a !== b ? ' \u2013 ' + show(b) : ''}</span></div>`;
+}
+const recStatus = r => r.status || 'PAID';
+function incomeStats(a, b) {
+  const G = RCP().filter(r => inPer(r.date, a, b)), R = G.filter(r => !paid(r)), sum = L => L.reduce((n, r) => n + r.total, 0);
+  const gTot = sum(G), rTot = sum(R), by = m => sum(G.filter(r => r.method === m));
+  return { G, R, gross: gTot, refunded: rTot, net: gTot - rTot, cash: by('Cash'), khqr: by('KHQR'), card: by('Card') };
+}
+function tabReceipts() {
+  const head = `<div class="page-head"><div><h2>Income</h2><p class="muted">${can('receipts.all') ? 'Cash, KHQR and Card collected, refunds and voids, by plan.' : 'Daily shift receipts. Executive financials are Admin-only.'}</p></div></div>`;
+  if (!can('receipts.all')) return head + shiftBlock() + `<div class="banner warn" style="margin-top:16px">${ico('lock')}<span><b>Executive financials locked.</b> Monthly income, plan revenue and the full receipt archive ${RBAC.needAction('receipts.all').toLowerCase()}.</span></div>`;
+  const [a, b] = periodRange(), n = nDays(a, b), pb = addDays(a, -1), pa = addDays(pb, -(n - 1));
+  const K = incomeStats(a, b), P = incomeStats(pa, pb), delta = P.net > 0 ? (K.net - P.net) / P.net * 100 : null;
+  const dTxt = delta == null ? 'no previous data' : `<span class="ir-d ${delta >= 0 ? 'up' : 'dn'}">${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%</span> vs previous ${n === 1 ? 'day' : n + ' days'}`;
+  const share = v => K.gross > 0 ? Math.round(v / K.gross * 100) : 0;
+  const kp = (l, v, sub) => `<div class="ir-k"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
+  const kpis = `<div class="ir-kpis">${kp('Net income \u00b7 ' + periodLabel(), money(K.net), dTxt)}${kp('Cash', money(K.cash), share(K.cash) + '% of ' + money(K.gross) + ' collected')}${kp('KHQR', money(K.khqr), share(K.khqr) + '% of ' + money(K.gross) + ' collected')}${kp('Card', money(K.card), share(K.card) + '% of ' + money(K.gross) + ' collected')}${kp('Refunds & voids', money(K.refunded), K.R.length + ' reversal' + (K.R.length === 1 ? '' : 's') + ' \u00b7 ' + K.G.length + ' receipts')}</div>`;
+  let ca = a; if (n < 7) ca = addDays(b, -6);
+  const cn = nDays(ca, b), bk = [];
+  const mk = (x, y, label, tip) => { const st = incomeStats(x, y); bk.push({ label, tip, cash: st.cash, khqr: st.khqr, card: st.card }); };
+  if (cn <= 31) for (let d = ca; d <= b; d = addDays(d, 1)) mk(d, d, String(+d.slice(8)), show(d));
+  else for (let d = ca; d <= b; d = addDays(d, 7)) { const e = addDays(d, 6) > b ? b : addDays(d, 6); mk(d, e, show(d).slice(0, 6), show(d) + ' \u2013 ' + show(e)); }
+  const mxv = (() => { const m = Math.max(1, ...bk.map(x => x.cash + x.khqr + x.card)), p = Math.pow(10, Math.floor(Math.log10(m))), q = m / p; return (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10) * p; })();
+  const grid = [0, 1, 2, 3, 4].map(i => `<div class="ir-gl" style="bottom:${i * 25}%"><span>${money(mxv * i / 4)}</span></div>`).join('');
+  const cols = bk.map(x => `<div class="ir-col" title="${esc(x.tip + ': Cash ' + money(x.cash) + ', KHQR ' + money(x.khqr) + ', Card ' + money(x.card))}"><i style="height:${x.card / mxv * 100}%;background:#7C3AED;border-radius:2px 2px 0 0"></i><i style="height:${x.khqr / mxv * 100}%;background:#0F766E"></i><i style="height:${x.cash / mxv * 100}%;background:#005EB8"></i></div>`).join('');
+  const many = bk.length > 16, xs = bk.map((x, i) => `<span>${many && i % 2 ? '' : esc(x.label)}</span>`).join('');
+  const chart = `<section class="ir-c"><div class="ir-ch"><div><h3>Cash vs KHQR</h3><small>${n < 7 ? 'Last 7 days' : show(a) + ' \u2013 ' + show(b)} \u00b7 ${cn > 31 ? 'per week' : 'per day'}</small></div><div class="ir-lg"><span><i style="background:#005EB8"></i>Cash</span><span><i style="background:#0F766E"></i>KHQR</span><span><i style="background:#7C3AED"></i>Card</span></div></div><div class="ir-cb"><div class="ir-plot" role="img" aria-label="Income per ${cn > 31 ? 'week' : 'day'}">${grid}${cols}</div><div class="ir-xs">${xs}</div></div></section>`;
+  const tot = Math.max(1, K.gross);
+  const mrow = (label, v, c) => `<div class="r"><div class="t"><span>${label}</span><b>${money(v)} \u00b7 ${Math.round(v / tot * 100)}%</b></div><div class="ir-trk"><i style="width:${v / tot * 100}%;background:${c}"></i></div></div>`;
+  const kinds = [['New member', 'New membership'], ['Renewal', 'Renewal']].map(([k, l]) => { const L = K.G.filter(r => r.kind === k && paid(r)); return { l, n: L.length, v: L.reduce((q, r) => q + r.total, 0) }; }).filter(x => x.n);
+  const trow = kinds.map(t => `<div class="r"><div class="t"><span>${t.l} <span class="muted">(${t.n})</span></span><b>${money(t.v)}</b></div><div class="ir-trk"><i style="width:${t.v / tot * 100}%;background:#7C3AED"></i></div></div>`).join('');
+  const split = `<section class="ir-c"><div class="ir-ch"><div><h3>Income by payment method</h3><small>Share of ${money(K.gross)} collected</small></div></div><div class="ir-cb"><div class="ir-st">${mrow('Cash', K.cash, '#005EB8')}${mrow('KHQR', K.khqr, '#0F766E')}${mrow('Card', K.card, '#7C3AED')}</div>${trow ? `<div class="ir-st" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">${trow}</div>` : ''}</div></section>`;
+  const plans = S.tiers.map(t => { const g = K.G.filter(r => r.tier === t.name), rf = g.filter(r => !paid(r)), gs = g.reduce((q, r) => q + r.total, 0), rs = rf.reduce((q, r) => q + r.total, 0); return { name: t.name, count: g.length, gross: gs, refunded: rs, net: gs - rs }; });
+  const sm = k => plans.reduce((q, p) => q + p[k], 0);
+  const ptab = `<section class="ir-c"><div class="ir-ch"><div><h3>Income by plan</h3><small>${show(a)}${a !== b ? ' \u2013 ' + show(b) : ''}</small></div></div><div style="overflow-x:auto"><table class="ir-tb"><thead><tr><th>Plan</th><th class="r">Receipts</th><th class="r">Gross</th><th class="r">Refunded</th><th class="r">Net</th><th class="r">Share</th></tr></thead><tbody>${plans.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="n r">${p.count}</td><td class="n r">${money(p.gross)}</td><td class="n r">${p.refunded ? money(p.refunded) : '\u2014'}</td><td class="n r"><b>${money(p.net)}</b></td><td class="n r">${K.net > 0 ? Math.round(p.net / K.net * 100) : 0}%</td></tr>`).join('')}</tbody><tfoot><tr><td>All plans</td><td class="n r">${sm('count')}</td><td class="n r">${money(sm('gross'))}</td><td class="n r">${money(sm('refunded'))}</td><td class="n r">${money(sm('net'))}</td><td class="n r">100%</td></tr></tfoot></table></div></section>`;
+  const recent = [...K.G].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 8);
+  const stc = { PAID: ['Paid', 'success'], REFUNDED: ['Refunded', 'warning'], VOID: ['Void', 'danger'] };
+  const rows = recent.map(r => { const m = member(r.memberId), sx = stc[recStatus(r)]; return `<tr class="click" data-act="receipt" data-id="${r.id}"><td class="n">${esc(r.id)}</td><td class="n">${show(r.date)}</td><td><b>${esc(m ? m.name : '\u2014')}</b></td><td>${esc(r.tier)}</td><td><span class="ir-badge ${r.method === 'KHQR' ? 'accent' : ''}">${esc(String(r.method).toUpperCase())}</span></td><td class="n r">${money(r.total)}</td><td><span class="ir-badge ${sx[1]}">${sx[0]}</span></td></tr>`; }).join('');
+  const latest = `<section class="ir-c"><div class="ir-ch"><div><h3>Latest receipts</h3><small>Most recent payments in the period</small></div></div><div style="overflow-x:auto"><table class="ir-tb"><thead><tr><th>Receipt</th><th>Date</th><th>Member</th><th>Plan</th><th>Method</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="ir-empty">No receipts in this period.</td></tr>'}</tbody></table></div></section>`;
+  return head + periodBar() + kpis + `<div class="ir-g2">${chart}${split}</div>${ptab}${latest}`;
+}
+
+/* ---------- plans & promos ---------- */
+const planUse = n => S.members.filter(m => m.tier === n).length, planPromos = n => S.promos.filter(p => p.plans.includes(n)).length;
+function plansPane() {
+  const cards = S.tiers.map(t => { const used = planUse(t.name), pr = planPromos(t.name), lock = used || pr || S.tiers.length <= 1;
+    const why = S.tiers.length <= 1 ? 'At least one plan is required' : used ? used + ' member(s) are on this plan' : pr + ' promo(s) use this plan';
+    return `<div class="card pad plan-card"><div class="plan-head"><div><h3>${esc(t.name)}</h3><p class="muted sm">${esc(t.branch ? branchName(t.branch) : 'All branches')} · ${used} member${used === 1 ? '' : 's'}${pr ? ' · ' + pr + ' promo' + (pr === 1 ? '' : 's') : ''}</p></div><span class="row-actions">${gate('plan.manage', ia('planEdit', esc(t.name), 'edit', 'Edit ' + t.name))}${gate('plan.manage', ia('planDelAsk', esc(t.name), 'trash', lock ? 'Cannot delete: ' + why : 'Delete ' + t.name, 'dng', lock ? 'disabled' : ''))}</span></div>
+    <div style="margin:12px 0"><span style="font-size:28px;font-weight:700">${money(t.monthly)}</span><span class="muted"> / month</span><div class="muted">or ${money(t.yearly)} / year</div></div>
+    <div class="sm" style="margin-top:10px">Max freeze: <b>${t.freezeMax} days</b> · Dependents: <b>${t.maxDeps}</b></div>
+    <div class="ent-sum"><h4>Access entitlements</h4><ul>${FAC.map(f => `<li><span>${esc(f.n)}</span><span>${entCell(entOf(t, f.k))}</span></li>`).join('')}</ul></div></div>`; }).join('');
+  return `<div class="pane-head"><p class="muted">${S.tiers.length} plans · prices, freeze limits and family quota apply everywhere straight away.</p>${gate('plan.manage', `<button class="btn primary" data-act="planNew">${ico('plus')}New plan</button>`)}</div><div class="grid g3">${cards}</div>`;
+}
+const pStatus = p => p.active === false ? ['INACTIVE', ''] : p.end < TODAY ? ['EXPIRED', 'bad'] : (p.limit != null && (p.used || 0) >= p.limit) ? ['EXHAUSTED', 'warn'] : p.start > TODAY ? ['SCHEDULED', 'info'] : ['ACTIVE', 'ok'];
+const promoList = () => { const q = (ui.pq || '').trim().toLowerCase(); return S.promos.filter(p => !q || (p.code + ' ' + p.name).toLowerCase().includes(q)); };
+function promoRows() {
+  return pgSlice('promos', promoList()).list.map(p => {
+    const st = pStatus(p), used = p.used || 0, pct = p.limit ? Math.min(100, Math.round(used / p.limit * 100)) : 0;
+    return `<tr class="${p.active === false ? 'off' : ''}"><td><b class="pcode">${esc(p.code)}</b><div class="muted sm">${esc(p.name)}</div></td>
+      <td><b>${promoText(p).replace('\u2212', '')}</b><div class="muted sm">${p.type === 'percent' ? 'Percentage' : 'Fixed amount'}</div></td>
+      <td>${show(p.start)}<div class="muted sm">to ${show(p.end)}</div></td>
+      <td class="usage"><div class="usage-t"><b>${used}</b>${p.limit != null ? ' <span class="muted">/ ' + p.limit + ' used</span>' : ' used \u00b7 unlimited'}</div>${p.limit != null ? `<div class="ubar ${pct >= 100 ? 'red' : pct >= 80 ? 'amber' : ''}" role="progressbar" aria-label="${esc(p.code)} usage" aria-valuemin="0" aria-valuemax="${p.limit}" aria-valuenow="${used}"><i style="width:${pct}%"></i></div>` : ''}</td>
+      <td><div class="tgs">${p.plans.length ? p.plans.map(n => `<span class="tg">${esc(n)}</span>`).join('') : '<span class="muted">All plans</span>'}</div></td>
+      <td><span class="pk-st ${st[1]}">${st[0]}</span></td>
+      <td class="right"><span class="row-actions" style="justify-content:flex-end">${can('promo.manage') ? `<label class="sw2" title="Active"><input type="checkbox" role="switch" ${p.active !== false ? 'checked' : ''} data-act="promoTog" data-id="${p.id}" aria-label="${esc(p.code)} active"><i></i></label>` : ''}${gate('promo.manage', ia('promoEdit', p.id, 'edit', 'Edit ' + p.code))}${gate('promo.manage', ia('promoDelAsk', p.id, 'trash', 'Delete ' + p.code, 'dng'))}</span></td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">No promo codes found.</td></tr>';
+}
+function promosPane() {
+  return `<section class="card promo-card"><div class="promo-bar"><div class="psq"><input type="search" id="pq" placeholder="Search promo code" aria-label="Search promo code" value="${esc(ui.pq || '')}"></div>${gate('promo.manage', `<button class="btn primary" data-act="promoNew">${ico('plus')}Create Promo Code</button>`)}</div>
+  <div class="table-wrap"><table><thead><tr><th>Code</th><th>Discount</th><th>Valid dates</th><th>Usage</th><th>Eligible plans</th><th>Status</th><th class="right"><span class="sr-only">Actions</span></th></tr></thead><tbody id="prows">${promoRows()}</tbody></table></div><div id="ppg">${pgFoot('promos')}</div></section>
+  <p class="muted sm" style="margin-top:10px">Front Desk can apply active codes at checkout but cannot create or edit them.</p>`;
+}
+/* ---------- access tracker, leakage & upsell (admin) ---------- */
+const evOf = v => v.type === 'IN' ? 'CHECK_IN' : v.type === 'OUT' ? 'CHECK_OUT' : 'DENIED';
+const evTone = v => v.type === 'DENIED' ? 'red' : v.type === 'OUT' ? 'blue' : v.ovr ? 'amber' : 'green';
+const reasonTone = r => (r === 'TIER_RESTRICTED' || r === 'QUOTA_EXCEEDED') ? 'amber' : 'red';
+const sinceMs = n => Date.now() - n * 864e5;
+const deniedSince = n => VIS().filter(v => v.type === 'DENIED' && new Date(v.t).getTime() >= sinceMs(n));
+function accessStats() { const d7 = deniedSince(7), c = r => d7.filter(v => v.reason === r).length; return { total: d7.length, tier: c('TIER_RESTRICTED'), exp: c('EXPIRED'), frz: c('FROZEN'), quota: c('QUOTA_EXCEEDED'), ovr: S.overrides.filter(o => new Date(o.at).getTime() >= sinceMs(7)).length }; }
+const entRank = e => e.mode === 'none' ? 0 : e.mode === 'addon' ? 1 : e.mode === 'optional' ? 2 : e.mode === 'limited' ? 3 + (e.limit || 0) * (e.per === 'week' ? 4 : 1) / 1000 : 10;
+function upsellList() {
+  const by = {};
+  deniedSince(30).filter(v => v.reason === 'TIER_RESTRICTED' || v.reason === 'QUOTA_EXCEEDED').forEach(v => { const m = member(v.memberId); if (!m || !facOfDoor(v.door)) return; const k = main(m).id + '|' + v.door; (by[k] = by[k] || { m: main(m), door: v.door, n: 0, q: 0 }).n++; if (v.reason === 'QUOTA_EXCEEDED') by[k].q++; });
+  return Object.values(by).filter(x => x.n >= 2 || x.q >= 1).map(x => {
+    const cur = tier(x.m.tier), f = facOfDoor(x.door), ec = entOf(cur, f.k);
+    const up = S.tiers.filter(t => t.monthly > cur.monthly && entRank(entOf(t, f.k)) > entRank(ec)).sort((a, b) => a.monthly - b.monthly)[0];
+    return up ? Object.assign(x, { cur, up, f, uplift: up.monthly - cur.monthly }) : null;
+  }).filter(Boolean).sort((a, b) => b.n - a.n);
+}
+function leakWidget(compact) {
+  const st = accessStats(), up = upsellList(), uplift = up.reduce((n, x) => n + x.uplift, 0);
+  const tile = (l, v, sub, tone) => `<div class="lk-tile ${tone || ''}"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
+  return `<section class="card pad lk-card"><div class="lk-head"><div><h3>Access leakage &amp; upsell</h3><p class="muted sm">Denied card taps in the last 7 days. Tier and quota denials are upgrade opportunities; overrides are staff exceptions.</p></div>${compact ? '<button class="btn small" data-act="goAccess">View tracker</button>' : ''}</div>
+   <div class="lk-tiles">${tile('Denied attempts', st.total, 'last 7 days', 'red')}${tile('Tier restricted', st.tier, 'plan doesn\u2019t include it', 'amber')}${tile('Quota exceeded', st.quota, 'monthly limit hit', 'amber')}${tile('Expired / frozen', st.exp + st.frz, 'renewal follow-up', '')}${tile('Staff overrides', st.ovr, 'admitted manually', 'blue')}${tile('Upsell potential', money(uplift) + '/mo', up.length + ' opportunit' + (up.length === 1 ? 'y' : 'ies'), 'green')}</div>
+   ${up.length ? `<div class="table-wrap" style="margin-top:12px"><table class="al-table"><thead><tr><th>Member</th><th>Blocked at</th><th>Denials (30d)</th><th>Suggested upgrade</th></tr></thead><tbody>${up.slice(0, compact ? 3 : 8).map(x => `<tr><td><div class="b">${esc(x.m.name)}</div><div class="muted sm">${esc(x.cur.name)} \u00b7 ${x.m.id}</div></td><td>${esc(x.door)}</td><td>${x.n}${x.q ? ' <span class="muted sm">(' + x.q + ' quota)</span>' : ''}</td><td><b>${esc(x.up.name)}</b> <span class="muted sm">+${money(x.uplift)}/mo</span></td></tr>`).join('')}</tbody></table></div>` : '<p class="muted sm" style="margin-top:10px">No upsell opportunities in the last 30 days.</p>'}</section>`;
+}
+const tierLbl = n => String(n).replace(/^(\S+) (\S+)$/, '$1 ($2)');
+const entCell = e => {
+  const ok = '<span class="ent-ic ok">' + ico('tick') + '</span>', no = '<span class="ent-ic no">' + ico('x') + '</span>';
+  if (e.mode === 'none') return no;
+  if (e.mode === 'addon') return no + ' <span class="ent-t">(\u17ac Add-on)</span>';
+  if (e.mode === 'optional') return '<span class="ent-t opt">Optional</span>';
+  if (e.mode === 'included') return ok;
+  if (e.mode === 'unlimited') return ok + (e.note ? ' <span class="ent-t">' + esc(e.note) + '</span>' : ' <span class="ent-t">Unlimited</span>');
+  if (e.mode === 'priority') return '<span class="ent-t prio">' + esc(e.note || 'Priority') + '</span>';
+  return '<span class="ent-t lim">' + esc(e.note || 'Limited') + ' (\u17a7. ' + e.limit + 'x/' + perKh(e.per) + ')</span>';
+};
+const accessList = () => { const q = (ui.xq || '').trim().toLowerCase(), ev = ui.xev || 'all', rs = ui.xrs || 'all';
+  return [...VIS()].sort((a, b) => b.t.localeCompare(a.t)).filter(v => (ev === 'all' || evOf(v) === ev) && (rs === 'all' || v.reason === rs) && (!q || (((member(v.memberId) || {}).name || '') + ' ' + v.memberId + ' ' + (v.door || '')).toLowerCase().includes(q))); };
+const apCell = door => { const f = facOfDoor(door); return f ? `<div class="b">${esc(f.n)}</div><div class="muted sm">${esc(f.door)}</div>` : `<div class="b">${esc(door || 'Main entrance')}</div><div class="muted sm">${door === 'Freeze request' ? 'Plan rule' : 'Club gate'}</div>`; };
+const reasonTag = r => `<span class="al-tag tone-${reasonTone(r)}">${esc(REASON[r] || r || 'Unknown')}</span>`;
+const denialText = v => { const m = member(v.memberId), t = m ? main(m).tier : '', f = facOfDoor(v.door), cap = f ? f.n : (v.door || 'the club');
+  if (v.door === 'Freeze request') return (REASON[v.reason] || '') + (v.note && v.note !== v.reason ? ' \u00b7 ' + v.note : '');
+  return { TIER_RESTRICTED: t + ' plan doesn\u2019t include ' + cap, QUOTA_EXCEEDED: 'Plan limit reached for ' + cap, EXPIRED: 'Membership expired', FROZEN: 'Membership is frozen' }[v.reason] || (REASON[v.reason] || ''); };
+function accessBody() {
+  const all = accessList(), pg = pgSlice('access', all), list = pg.list;
+  const rows = list.map(v => { const m = member(v.memberId); return `<tr><td class="nowrap"><div class="al-d">${auditDate(v.t)}</div><div class="al-m">${auditTime(v.t)}</div></td><td><div class="b">${esc(m ? m.name : v.memberId)}</div><div class="muted sm">${m ? esc(main(m).tier) + ' \u00b7 ' : ''}${v.memberId}</div></td><td>${apCell(v.door)}</td>
+    <td><span class="al-tag tone-${evTone(v)}">${evOf(v)}</span>${v.ovr ? ' <span class="al-tag tone-amber">OVERRIDE</span>' : ''}</td><td>${v.type === 'DENIED' ? reasonTag(v.reason) : '<span class="muted">\u2014</span>'}</td><td class="muted sm">${esc(v.type === 'DENIED' ? denialText(v) : (v.note || ''))}</td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">No access events match.</td></tr>';
+  return `<div class="table-wrap"><table class="al-table"><thead><tr><th>Timestamp</th><th>Member</th><th>Access point</th><th>Event</th><th>Denial reason</th><th>Details</th></tr></thead><tbody>${rows}</tbody></table></div>${pgFoot('access')}`;
+}
+function overridePane() {
+  const rows = S.overrides.map(o => { const m = member(o.memberId); return `<tr><td class="nowrap"><div class="al-d">${auditDate(o.at)}</div><div class="al-m">${auditTime(o.at)}</div></td><td><div class="b">${esc(o.staff)}</div><div class="muted sm">${auditRoleTxt(o.role)}</div></td><td><div class="b">${esc(m ? m.name : o.memberId)}</div><div class="muted sm">${m ? esc(main(m).tier) + ' \u00b7 ' : ''}${o.memberId}</div></td><td>${apCell(o.door)}</td><td>${reasonTag(o.denied)}</td><td><div class="b">${esc(o.why)}</div><div class="muted sm">${esc(o.note)}</div></td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">No staff overrides yet.</td></tr>';
+  return `<section class="card" style="margin-top:16px"><div class="pad lk-head"><div><h3>Staff override audit trail</h3><p class="muted sm">Every time staff admitted a member after a denied tap: who, when, what was denied and why. Also recorded in the Audit Log.</p></div></div><div class="table-wrap"><table class="al-table"><thead><tr><th>Timestamp</th><th>Staff</th><th>Member</th><th>Access point</th><th>Denied for</th><th>Override reason</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+}
+function accessLogCard() {
+  return `<div class="pane-title"><h3>Access log</h3><p class="muted sm">Self-service card CHECK_IN, CHECK_OUT and DENIED attempts, with the reason for every denial.</p></div>
+  <section class="card"><div class="toolbar"><input type="search" id="xq" placeholder="Search member or access point" aria-label="Search access log" value="${esc(ui.xq || '')}"><select id="xev" aria-label="Event"><option value="all">All events</option>${opts([['CHECK_IN', 'CHECK_IN'], ['CHECK_OUT', 'CHECK_OUT'], ['DENIED', 'DENIED']], ui.xev || 'all')}</select><select id="xrs" aria-label="Denial reason"><option value="all">All reasons</option>${opts(Object.keys(REASON).map(r => [r, REASON[r]]), ui.xrs || 'all')}</select></div>
+  <div id="xbody">${accessBody()}</div></section>`;
+}
+function tabPlans() {
+  const pt = ui.ptab === 'promos' ? 'promos' : 'plans';
+  return `<div class="page-head"><div><h2>Plans & promos</h2><p class="muted">Manage membership plans and the promos that apply to them.</p></div></div>
+  <div class="tabs" role="tablist">${[['plans', 'Plans', S.tiers.length], ['promos', 'Promo Codes & Discounts', S.promos.length]].map(([id, l, n]) => `<button role="tab" class="tab ${pt === id ? 'on' : ''}" aria-selected="${pt === id}" data-act="ptab" data-id="${id}">${l}${n == null ? '' : `<span class="tab-n">${n}</span>`}</button>`).join('')}</div>
+  <div class="tab-pane">${pt === 'plans' ? plansPane() : promosPane()}</div>`;
+}
+
+/* ---------- users (Administration) ---------- */
+const contactOf = u => (u.email && u.email !== '—') ? u.email : (u.phone || '—');
+const userSelf = u => u.name === RBAC.ROLES[S.role].user;
+const adminsActive = () => S.users.filter(u => u.role === 'admin' && u.status === 'ACTIVE');
+const userList = () => { const q = (ui.uq || '').toLowerCase(), rf = ui.urole || 'all'; return S.users.filter(u => (rf === 'all' || u.role === rf) && (!q || (u.name + u.uid + u.email + u.phone).toLowerCase().includes(q))); };
+function userRows() {
+  return pgSlice('users', userList()).list.map(u => `<tr class="click" data-act="userEdit" data-id="${u.id}"><td><div class="who">${avatar(u)}<div><div class="b">${esc(u.name)} ${userSelf(u) ? '<span class="chip">You</span>' : ''}</div><div class="muted sm">@${esc(u.uid)} · ${esc(contactOf(u))}</div><div class="muted sm">${esc(u.branch ? branchName(u.branch) : 'All branches')}</div></div></div></td>
+    <td><span class="role-badge ${u.role}">${esc(tr(RBAC.ROLES[u.role].label))}</span></td><td>${badge(u.status === 'ACTIVE' ? 'ACTIVE' : 'OUTSIDE', u.status)}</td><td class="hide-sm">${esc(u.phone)}</td><td class="hide-sm">${show(u.created)}</td>
+    <td class="right"><span class="row-actions" style="justify-content:flex-end">${gate('user.manage', ia('userEdit', u.id, 'edit', 'Edit ' + u.name))}${gate('user.manage', ia('userDelAsk', u.id, 'trash', userSelf(u) ? 'You cannot delete your own account' : 'Delete ' + u.name, 'dng', userSelf(u) ? 'disabled' : ''))}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">No users match.</td></tr>';
+}
+const permNorm = d => JSON.stringify(RBAC.EDITABLE.map(r => [r, d[r].tabs.slice().sort(), d[r].actions.slice().sort()]));
+const permDraft = () => ui.perm || (ui.perm = RBAC.clone(RBAC.snapshot()));
+const permDirty = () => !!ui.perm && permNorm(ui.perm) !== permNorm(RBAC.snapshot());
+function rolesPane() {
+  const d = permDraft(), dirty = permDirty(), P = RBAC.PERMS, editable = can('user.manage');
+  const on = (role, p) => role === 'admin' ? true : (p.kind === 'tab' ? d[role].tabs.includes(p.id) : d[role].actions.includes(p.id));
+  const count = role => P.filter(p => on(role, p)).length;
+  const RN = { admin: 'ADMIN', desk: 'FRONT DESK', coach: 'COACH' };
+  const cards = ['admin', 'desk', 'coach'].map(r => `<div class="rl-card ${r}"><div class="rl-top"><span class="rb ${r}">${RN[r]}</span>${r === 'admin' ? `<span class="rl-lock" title="Core admin privileges are locked">${ico('lock')}Locked</span>` : ''}</div>
+    <div class="rl-n"><b>${S.users.filter(u => u.role === r && u.status === 'ACTIVE').length}</b><span class="muted"> active staff</span></div><div class="rl-p"><b>${count(r)}</b><span class="muted"> / ${P.length} permissions enabled</span></div></div>`).join('');
+  const cell = (role, p) => {
+    if (role === 'admin') return `<td class="pc"><input type="checkbox" checked disabled title="Admin always has full access (locked)" aria-label="${esc(RN[role])}: ${esc(p.name)} (locked)"></td>`;
+    const v = on(role, p), locked = p.kind === 'tab' && RBAC.LOCKED_TABS.includes(p.id);
+    return `<td class="pc"><input type="checkbox" ${v ? 'checked' : ''} ${locked || !editable ? 'disabled' : ''} ${locked ? 'title="Every role keeps the dashboard"' : ''} aria-label="${esc(RN[role])}: ${esc(p.name)}" data-act="pt" data-id="${role}|${p.kind}:${p.id}"></td>`; };
+  const rows = RBAC.GROUPS.map(g => `<tr class="rl-gh"><td colspan="4">${esc(g)}</td></tr>` + P.filter(p => p.group === g).map(p => `<tr><td><b>${esc(p.name)}</b><div class="muted sm">${esc(p.desc)}</div></td>${cell('admin', p)}${cell('desk', p)}${cell('coach', p)}</tr>`).join('')).join('');
+  return `<div class="rl-cards">${cards}</div><section class="card"><div class="pad" style="padding-bottom:12px"><h3>Permission matrix</h3><p class="muted sm">Turn permissions on or off per role. Admin keeps every permission so nobody can lock themselves out. Nothing changes until you save.</p></div>
+    <div class="table-wrap"><table class="mx"><thead><tr><th>Permission</th><th class="rh"><span class="rb admin">ADMIN</span></th><th class="rh"><span class="rb desk">FRONT DESK</span></th><th class="rh"><span class="rb coach">COACH</span></th></tr></thead><tbody>${rows}</tbody></table></div></section>
+  <div class="rl-bar ${dirty ? 'dirty' : ''}"><span class="muted">${editable ? (dirty ? 'You have unsaved permission changes.' : 'All permissions saved and live.') : 'Only Admin can change permissions.'}</span><span class="row-actions"><button type="button" class="btn" data-act="permDefaults" ${editable ? '' : 'disabled'}>Restore defaults</button><button type="button" class="btn" data-act="permDiscard" ${dirty ? '' : 'disabled'}>Reset changes</button><button type="button" class="btn primary" data-act="permSave" ${dirty ? '' : 'disabled'}>Save & apply permissions</button></span></div>`;
+}
+const hrs = h => h[0] + '\u2013' + h[1];
+function usersPane() {
+  return `<div class="pane-head"><p class="muted">${S.users.length} staff accounts · assign a role to control what each person can see and do.</p>${gate('user.manage', `<button class="btn primary" data-act="userNew">${ico('plus')}New user</button>`)}</div>
+    <div class="card"><div class="toolbar"><input type="search" id="uq" placeholder="Search name, user ID, email or phone" aria-label="Search users" value="${esc(ui.uq || '')}"><select id="urole" aria-label="Filter by role"><option value="all">All roles</option>${opts(Object.entries(RBAC.ROLES).map(([k, r]) => [k, r.label]), ui.urole || 'all')}</select></div>
+    <div class="table-wrap"><table><thead><tr><th>User</th><th>Role</th><th>Status</th><th class="hide-sm">Phone</th><th class="hide-sm">Created</th><th></th></tr></thead><tbody id="urows">${userRows()}</tbody></table></div><div id="upg">${pgFoot('users')}</div></div>`;
+}
+function clubPane() {
+  const c = S.club, multi = S.branches.length > 1, col = ui.brCol || {}, can_ = can('club.manage'), activeUsers = S.users.filter(u => u.status === 'ACTIVE').length;
+  const room = (b, r) => { const on = r.state !== 'maintenance';
+    return `<li class="${on ? '' : 'mt'}"><div class="rm-t"><b>${esc(r.name)}</b><span class="muted">${r.max == null ? 'Unlimited' : 'Max ' + r.max}</span></div><div class="rm-b"><label class="sw2"><input type="checkbox" role="switch" ${on ? 'checked' : ''} ${can_ ? '' : 'disabled'} data-act="rmTog" data-id="${b.id}|${r.id}" aria-label="${esc(r.name)} active"><i></i><span class="${on ? '' : 'mtx'}">${on ? 'Active' : 'Maintenance'}</span></label><span class="rm-a">${gate('club.manage', `<button class="ib sm" data-act="rmEdit" data-id="${b.id}|${r.id}" aria-label="Edit ${esc(r.name)}">${ico('edit')}</button>`)}${gate('club.manage', `<button class="ib sm" data-act="rmDelAsk" data-id="${b.id}|${r.id}" aria-label="Delete ${esc(r.name)}">${ico('trash')}</button>`)}</span></div></li>`; };
+  const branch = b => { const expanded = b.primary || !col[b.id], live = b.rooms.filter(r => r.state !== 'maintenance'), unl = live.some(r => r.max == null), total = live.reduce((n, r) => n + (r.max || 0), 0);
+    const body = expanded ? `<ul class="meta4s"><li><small>Contact</small><span>${esc(b.phone || '\u2014')}</span></li><li><small>Operating hours</small><span>Mon\u2013Fri ${hrs(b.wd)} \u00b7 Sat\u2013Sun ${hrs(b.we)}</span></li><li><small>KHQR merchant</small><span class="mono">${esc(b.khqr || 'Not linked')}</span></li><li><small>Active users</small><span>${activeUsers}</span></li></ul>
+      <div class="rooms-p"><div class="rooms-ph"><b>Rooms & studios <span class="cnt">${b.rooms.length}</span> <span class="muted sm">${unl ? 'Unlimited capacity' + (total ? ' + ' + total : '') + ' available' : total + ' capacity available'}</span></b>${gate('club.manage', `<button class="btn small" data-act="rmNew" data-id="${b.id}">${ico('plus')}Add Room</button>`)}</div>
+      <ul class="room-grid">${b.rooms.map(r => room(b, r)).join('') || '<li class="muted">No rooms yet. Use Add Room to create the first one.</li>'}</ul></div>` : '';
+    return `<article class="bcard ${b.open ? '' : 'closed'}"><div class="bcard-h"><div class="bcard-t">${b.primary ? '' : `<button class="ib" data-act="brTog" data-id="${b.id}" aria-expanded="${expanded}" aria-label="Toggle ${esc(b.name)}"><span class="chev ${expanded ? 'open' : ''}">${ico('chev')}</span></button>`}<div><h3>${esc(b.name)}</h3><div class="addr">${ico('pin')}<span>${esc(b.address)}</span></div></div><span class="pb ${b.primary ? 'pri' : ''}">${b.primary ? 'Primary Branch' : 'Branch'}</span><span class="st ${b.open ? 'ok' : ''}">${b.open ? 'OPEN' : 'CLOSED'}</span></div>
+      <div class="bcard-a">${gate('club.manage', ia('brEdit', b.id, 'edit', 'Edit branch info'))}${b.primary ? '' : gate('club.manage', ia('brPrimary', b.id, 'star', 'Set as primary branch'))}${can('club.manage') && b.primary ? `<span class="tip" data-tip="The primary branch can\u2019t be deleted. Set another branch as primary first.">${ia('brDelAsk', b.id, 'trash', 'Delete branch (primary branch can\u2019t be deleted)', 'dng', 'disabled aria-disabled="true"')}</span>` : gate('club.manage', ia('brDelAsk', b.id, 'trash', 'Delete branch', 'dng'))}</div></div>${body}</article>`; };
+  return `<div class="bhd"><div><h2>Club Locations & Rooms</h2><p class="muted">${multi ? S.branches.length + ' branches \u00b7 Multi-branch mode' : '1 branch \u00b7 Single-branch mode, ready to add more locations'}</p></div>${gate('club.manage', `<button class="btn" data-act="brNew">${ico('plus')}Add New Branch</button>`)}</div>
+  ${multi ? '<div class="note ok">Branch filters are enabled across Dashboard, Schedule and Reports. Users can be assigned to multiple branches.</div>' : ''}
+  <div class="bl">${S.branches.map(branch).join('')}</div><p class="muted sm">${multi ? 'Rooms in maintenance are hidden from the class schedule until set back to Active.' : 'With one branch, branch filters and selectors stay hidden to keep the interface simple.'}</p>`;
+}
+const AUDIT_CATS = ['Payments', 'Members', 'Classes', 'Check-in', 'Plans & promos', 'Club', 'Access', 'System'];
+const auditSlug = c => String(c).toLowerCase().replace(/[^a-z]+/g, '');
+const auditCode = e => (e.code || e.title).toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_|_$/g, '');
+const auditRef = e => 'EV-' + String(e.id).replace(/\D/g, '').padStart(4, '0');
+const STAFF_ROLES = ['admin', 'desk', 'coach'];
+const auditAll = () => S.audit.filter(e => STAFF_ROLES.includes(e.role) && e.actor !== 'Card gate' && e.title !== 'Entry denied' && !/^(Checked in|Checked out)$/.test(e.title));
+const auditList = () => { const q = (ui.aq || '').trim().toLowerCase(), c = ui.acat || 'all', r = ui.arole || 'all';
+  return auditAll().filter(e => (c === 'all' || e.cat === c) && (r === 'all' || e.role === r) && (!q || (e.actor + ' ' + e.title + ' ' + e.body + ' ' + e.cat + ' ' + auditRef(e)).toLowerCase().includes(q))); };
+const auditRole = r => r === 'system' ? '<span class="rb">SYSTEM</span>' : `<span class="rb ${r}">${esc(r === 'desk' ? 'FRONT DESK' : r.toUpperCase())}</span>`;
+const AUDIT_ID = /\b[A-Z]{1,3}-\d{1,5}\b/;
+const auditType = e => { const t = (e.title + ' ' + e.cat).toLowerCase(); return e.ttype || (/class|session|substitut/.test(t) ? 'Class' : /payment|onboard|receipt/.test(t) ? 'Receipt' : /promo/.test(t) ? 'Promo' : /plan/.test(t) ? 'Plan' : /room/.test(t) ? 'Room' : /branch|club/.test(t) ? 'Branch' : /permission/.test(t) ? 'Role' : /user/.test(t) ? 'User' : /attendance/.test(t) ? 'Class' : 'Member'); };
+const auditParts = e => { const p = String(e.body || '').split(' \u00b7 '); let name = e.target || p[0] || '\u2014', rest = p.slice(1), id = e.tid || '';
+  if (!e.target && AUDIT_ID.test(p[0]) && p[0].match(AUDIT_ID)[0] === p[0] && p.length > 1) { id = p[0]; name = p[1]; rest = p.slice(2); }
+  if (!id) { const m = (name + ' ' + rest.join(' ')).match(AUDIT_ID); if (m) id = m[0]; }
+  return { target: name, type: auditType(e), id, reason: e.reason || rest.join(' \u00b7 ') }; };
+const auditTone = e => { const c = auditCode(e); return /VOID|DELETE|REJECT|DENIED|OFF|DISABLED|CANCEL/.test(c) ? 'red' : /APPROVED|CREATED|RECORDED|ONBOARDED|ACTIVE|PRESENT|IN$/.test(c) ? 'green' : /UPDATED|CHANGED|SAVED|ADDED/.test(c) ? 'blue' : /STATUS|MAINTENANCE|ROOM/.test(c) ? 'purple' : 'amber'; };
+const auditDate = iso => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const auditTime = iso => new Date(iso).toLocaleTimeString('en-GB', { hour12: false });
+const auditRoleTxt = r => r === 'system' ? 'System' : r === 'desk' ? 'Front Desk' : r === 'admin' ? 'Admin' : 'Coach';
+const auditDiff = e => (e.diff && e.diff.length) ? '<div class="al-diff">' + e.diff.map(l => `<div class="${l[0] === '+' ? 'add' : l[0] === '-' ? 'del' : ''}"><i>${esc(l[0])}</i>${esc(l.slice(1).trim())}</div>`).join('') + '</div>' : '';
+const AUDIT_COLS = [['at', 'Timestamp'], ['actor', 'Actor'], ['code', 'Action type'], ['target', 'Target'], [null, 'Details / reason']];
+const auditSorted = list => { const k = (ui.asort && ui.asort.k) || 'at', dir = (ui.asort && ui.asort.dir) || -1;
+  const val = e => k === 'at' ? e.at : k === 'actor' ? e.actor.toLowerCase() : k === 'code' ? auditCode(e) : auditParts(e).target.toLowerCase();
+  return list.slice().sort((x, y) => (val(x) < val(y) ? -1 : val(x) > val(y) ? 1 : 0) * dir); };
+function auditBody() {
+  const all = auditSorted(auditList()), pg = pgSlice('audit', all), from = pg.from, list = pg.list, sk = (ui.asort && ui.asort.k) || 'at', sd = (ui.asort && ui.asort.dir) || -1;
+  const head = AUDIT_COLS.map(([k, l]) => k ? `<th><button class="al-sort" data-act="asort" data-id="${k}">${l}<span>${sk === k ? (sd < 0 ? '\u2193' : '\u2191') : '\u21c5'}</span></button></th>` : `<th>${l}</th>`).join('');
+  const rows = list.map(e => { const p = auditParts(e); return `<tr>
+    <td class="nowrap"><div class="al-d">${auditDate(e.at)}</div><div class="al-m">${auditTime(e.at)}</div></td>
+    <td><div class="b">${esc(e.actor)}</div><div class="muted sm">${auditRoleTxt(e.role)}</div></td>
+    <td><span class="al-tag tone-${auditTone(e)}">${esc(auditCode(e))}</span></td>
+    <td><div class="b">${esc(p.target)}</div><div class="muted sm">${esc(p.type)}${p.id ? ' \u00b7 <span class="al-id">' + esc(p.id) + '</span>' : ''}</div></td>
+    <td class="al-det"><div>${esc(p.reason || e.title)}</div>${auditDiff(e)}</td></tr>`; }).join('') || '<tr><td colspan="5" class="empty">No audit events match your filters.</td></tr>';
+  return `<div class="table-wrap"><table class="al-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>${pgFoot('audit')}`;
+}
+function auditPane() {
+  const AL = auditAll(), today = TODAY, nToday = AL.filter(e => e.at.slice(0, 10) === today).length, nPay = AL.filter(e => e.cat === 'Payments').length, nAcc = AL.filter(e => e.cat === 'Access' || e.cat === 'Club').length;
+  const stat = (l, v) => `<div class="al-stat"><span>${l}</span><b>${v}</b></div>`;
+  return `<div class="pane-head"><div><h3 class="al-h">Audit log</h3><p class="muted">Append-only record of every change \u2014 who did it, what changed and when. Entries can't be edited or deleted.</p></div><button class="btn" data-act="auditCsv">${ico('upload')}Export CSV</button></div>
+  <div class="al-stats">${stat('Total events', AL.length)}${stat('Today', nToday)}${stat('Payments', nPay)}${stat('Access & club changes', nAcc)}</div>
+  <div class="card"><div class="toolbar"><input type="search" id="aq" placeholder="Search actor, action, detail or EV-id" aria-label="Search audit log" value="${esc(ui.aq || '')}"><select id="acat" aria-label="Filter by category"><option value="all">All categories</option>${opts(AUDIT_CATS.map(c => [c, c]), ui.acat || 'all')}</select><select id="arole" aria-label="Filter by role"><option value="all">All roles</option>${opts([['admin', 'Admin'], ['desk', 'Front Desk'], ['coach', 'Coach']], ui.arole || 'all')}</select></div>
+  <div id="abody">${auditBody()}</div></div>`;
+}
+function tabUsers() {
+  const ut = ['club', 'users', 'roles', 'audit'].includes(ui.utab) ? ui.utab : 'club';
+  const tabs = [['club', 'Club, Branches & Rooms', S.branches.length], ['users', 'Users', S.users.length], ['roles', 'Roles & Permissions', null], ['audit', 'Audit Log', auditAll().length]];
+  return `<div class="page-head"><div><h2>${tr('User & access')}</h2><p class="muted">Club setup, staff accounts and what each role is allowed to do.</p></div></div>
+  <div class="tabs" role="tablist" aria-label="Sections">${tabs.map(([id, l, n]) => `<button role="tab" class="tab ${ut === id ? 'on' : ''}" aria-selected="${ut === id}" data-act="utab" data-id="${id}">${l}${n != null ? `<span class="tab-n">${n}</span>` : ''}</button>`).join('')}</div>
+  <div class="tab-pane">${ut === 'club' ? clubPane() : ut === 'users' ? usersPane() : ut === 'audit' ? auditPane() : rolesPane()}</div>`;
+}
+function dUser(id) {
+  const u = id ? S.users.find(x => x.id === id) : null, self = u && userSelf(u), title = u ? 'Edit user' : 'New user', cur = u ? u.role : 'desk';
+  const RI = { admin: 'shield', desk: 'card', coach: 'cal' }, RD = { admin: 'Full access', desk: 'Desk & billing', coach: 'Classes & rosters' };
+  const roleCards = Object.entries(RBAC.ROLES).map(([k, r]) => `<label class="role-card"><input type="radio" name="role" value="${k}" ${k === cur ? 'checked' : ''} ${self ? 'disabled' : ''}><span class="rc-tick">${ico('tick')}</span><span class="rc-t"><b>${esc(tr(r.label))}</b><small>${esc(RD[k] || '')}</small></span></label>`).join('');
+  const pw = (n, lbl, ph) => `<label>${lbl}<span class="pw"><input type="password" name="${n}" autocomplete="new-password" placeholder="${ph}"><button type="button" class="pw-btn" data-act="pwToggle" aria-label="Show or hide password">${ico('key')}</button></span></label>`;
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${title}">
+    <header class="dl-head"><div><h2>${title}</h2><p class="muted sm">${u ? 'Created ' + show(u.created) : 'Create a staff login and choose what it can do.'}</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="user" data-id="${u ? u.id : ''}" id="userForm" autocomplete="off"><div class="dl-body f">
+      <label>Full name *<input type="text" name="nm" value="${esc(u ? u.name : '')}" autocomplete="off" placeholder="e.g. Sokha Chan"></label>
+      <label>User ID *<input type="text" name="uid" value="${esc(u ? u.uid : '')}" autocomplete="off" placeholder="e.g. sokha.chan" spellcheck="false"></label>
+      <label>Email<input type="email" name="email" value="${esc(u && u.email !== '\u2014' ? u.email : '')}" autocomplete="off" placeholder="name@riverside.club"></label>
+      <label>Phone number<input type="tel" name="phone" value="${esc(u && u.phone !== '\u2014' ? u.phone : '')}" autocomplete="off" placeholder="012 345 678"></label>
+      <p class="hint" style="margin-top:-6px">Provide at least one of email or phone number.</p>
+      ${pw('pw', u ? 'New password' : 'Password *', u ? 'Leave blank to keep current' : 'At least 8 characters')}
+      ${pw('pw2', u ? 'Confirm new password' : 'Confirm password *', 'Re-enter password')}
+      <label>Branch<select name="branch">${branchOpts(u ? u.branch || '' : primaryBranch().id, 'All branches')}</select><span class="hint">Which branch this staff member works at. "All branches" gives access to every branch.</span></label>
+      <fieldset class="roles"><legend>Role *</legend><div class="role-cards">${roleCards}</div></fieldset>
+      ${self ? '<p class="hint">You can\u2019t change your own role or disable your own account.</p>' : (u ? `<label class="sw"><input type="checkbox" name="active" ${u.status === 'ACTIVE' ? 'checked' : ''}><span>Account active</span></label>` : '')}
+      <p class="err" data-err></p></div>
+    <footer class="dl-foot">${u ? gate('user.manage', `<button class="btn danger" type="button" data-act="userDelAsk" data-id="${u.id}" ${self ? 'disabled' : ''}>${ico('trash')}Delete</button>`) : '<span></span>'}<span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('user.manage', `<button class="btn primary" type="submit">${u ? 'Save changes' : 'Create user'}</button>`)}</span></footer></form></aside>`;
+}
+const fld = (lbl, name, val, extra) => `<label>${lbl}<input type="${(extra && extra.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(extra && extra.attr) || ''}></label>`;
+function mClub() {
+  const c = S.club;
+  return shell('Edit club', 'Shown on receipts and the member card.', `<form class="f" data-form="club">${fld('Club name *', 'nm', c.name)}${fld('Tagline', 'tag', c.tagline)}${fld('City / country', 'city', c.city)}
+    <div class="two">${fld('Phone', 'phone', c.phone, { type: 'tel' })}${fld('Email', 'email', c.email, { type: 'email' })}</div>
+    <p class="err" data-err></p><div class="row-actions"><button class="btn primary" type="submit">Save club</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>`);
+}
+function setPrimary(b) {
+  const prev = S.branches.find(x => x.primary);
+  S.branches.forEach(x => { x.primary = x.id === b.id; });
+  S.branches.sort((x, y) => (y.primary ? 1 : 0) - (x.primary ? 1 : 0));
+  notify('user', 'Primary branch changed', (prev ? prev.name + ' \u2192 ' : '') + b.name);
+}
+function dBranch(id) {
+  const b = id ? S.branches.find(x => x.id === id) : { name: '', address: '', phone: '', wd: ['06:00', '21:00'], we: ['07:00', '20:00'], khqr: '', open: true }, title = id ? 'Edit branch' : 'Add new branch';
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${title}">
+    <header class="dl-head"><div><h2>${title}</h2><p class="muted sm">Shown on class schedules and user assignments.</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="branch" data-id="${esc(id || '')}" autocomplete="off"><div class="dl-body f">
+      ${fld('Branch name *', 'nm', b.name, { attr: 'placeholder="e.g. Main Club - Toul Kork"' })}${fld('City / address *', 'address', b.address, { attr: 'placeholder="Street, district, city"' })}${fld('Phone', 'phone', b.phone, { type: 'tel' })}
+      <div class="two">${fld('Mon\u2013Fri opens', 'wd0', b.wd[0], { type: 'time' })}${fld('Mon\u2013Fri closes', 'wd1', b.wd[1], { type: 'time' })}</div>
+      <div class="two">${fld('Sat\u2013Sun opens', 'we0', b.we[0], { type: 'time' })}${fld('Sat\u2013Sun closes', 'we1', b.we[1], { type: 'time' })}</div>
+      ${fld('KHQR merchant ID (optional)', 'khqr', b.khqr, { attr: 'placeholder="KHQR-0051234"' })}
+      <div class="sr-row"><div><b>Open for business</b><div class="muted sm">Closed branches stay in the list but are marked closed.</div></div><label class="sw2"><input type="checkbox" name="open" role="switch" ${b.open ? 'checked' : ''} aria-label="Open for business"><i></i></label></div>
+      <div class="sr-row"><div><b>Primary branch</b><div class="muted sm">${b.primary ? 'This is the primary branch. Make another branch primary to change it.' : 'Only one branch can be primary. Turning this on replaces the current primary.'}</div></div><label class="sw2"><input type="checkbox" name="primary" role="switch" ${b.primary ? 'checked disabled' : ''} aria-label="Primary branch"><i></i></label></div>
+      ${id ? '' : '<div class="note">Adding a second branch enables branch filters across Dashboard, Schedule and Reports.</div>'}
+      <p class="err" data-err></p></div>
+    <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('club.manage', `<button class="btn primary" type="submit">${id ? 'Save branch' : 'Add branch'}</button>`)}</span></footer></form></aside>`;
+}
+function mRoom(id) {
+  const [bid, rid] = id.split('|'), b = S.branches.find(x => x.id === bid), r = rid ? b.rooms.find(x => x.id === rid) : { name: '', type: 'Studio', max: 20 };
+  return shell(rid ? 'Edit room' : 'Add room', esc(b.name), `<form class="f" data-form="room" data-id="${esc(id)}">${fld('Room / studio name *', 'nm', r.name, { attr: 'placeholder="e.g. Studio C"' })}
+    <div class="two"><label>Type<select name="type">${opts(['Gym', 'Pool', 'Court', 'Studio', 'Other'].map(x => [x, x]), r.type)}</select></label>${fld('Max capacity *', 'max', r.max == null ? '' : r.max, { type: 'number', attr: 'min="1" step="1"' + (r.max == null && rid ? ' disabled' : '') })}</div>
+    <div class="sr-row"><div><b>Unlimited capacity</b><div class="muted sm">No cap on how many people can use this room (e.g. an open gym floor).</div></div><label class="sw2"><input type="checkbox" name="unl" role="switch" ${r.max == null && rid ? 'checked' : ''} aria-label="Unlimited capacity"><i></i></label></div>
+    <p class="err" data-err></p><div class="row-actions"><button class="btn primary" type="submit">${rid ? 'Save room' : 'Add room'}</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>`);
+}
+/* ---------- confirmation dialogs (one shared design) ---------- */
+const alertDlg = o => `<div class="scrim" data-act="close"></div><div class="modal alert-dlg" role="alertdialog" aria-modal="true" aria-labelledby="adT" aria-describedby="adD">
+  <div class="ad-body"><span class="ad-ic ${o.tone || 'danger'}">${ico(o.icon || 'trash')}</span><div class="ad-t"><h2 id="adT">${esc(o.title)}</h2><p id="adD">${o.text}</p></div></div>
+  ${o.target ? `<div class="ad-target">${o.target}</div>` : ''}${o.extra ? `<div class="ad-extra">${o.extra}</div>` : ''}
+  <div class="ad-foot"><button type="button" class="btn" data-act="close">${o.cancel || 'Cancel'}</button><button type="button" class="btn ${o.tone === 'warn' ? 'warn' : 'danger'}" data-act="${o.act}" ${o.id != null ? `data-id="${esc(o.id)}"` : ''}>${o.confirm}</button></div></div>`;
+/* ---------- image upload (drag & drop + validation + square crop) ---------- */
+const PHOTO_MAX = 5 * 1024 * 1024;
+function readPhoto(file, size, cb) {
+  if (!file) return;
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast('Please choose a JPG, PNG or WebP image.', 'err');
+  if (file.size > PHOTO_MAX) return toast('That image is larger than 5 MB.', 'err');
+  const rd = new FileReader();
+  rd.onload = () => { const im = new Image(); im.onerror = () => toast('That image could not be read.', 'err'); im.onload = () => { const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'), sz = Math.min(im.width, im.height); x.drawImage(im, (im.width - sz) / 2, (im.height - sz) / 2, sz, sz, 0, 0, size, size); cb(c.toDataURL('image/jpeg', .85)); }; im.src = rd.result; };
+  rd.readAsDataURL(file);
+}
+const setObPhoto = f => readPhoto(f, 160, d => { ui.ob.photo = d; render(); toast('Photo added.'); });
+const setProfPhoto = f => readPhoto(f, 128, d => { prefs.photos[S.role] = d; savePrefs(); render(); toast('Photo updated.'); });
+const uploader = (id, has, preview, delAct) => `<div class="upl${has ? ' has' : ''}" data-upl="${id}"><span class="upl-av">${preview}</span><div class="upl-t"><b>${has ? 'Photo added' : 'Upload a photo'}</b><span class="muted sm">${has ? 'Drop a new image on this box to replace it.' : 'Drag & drop an image here, or browse. JPG, PNG or WebP, up to 5 MB. Cropped to a square.'}</span><div class="row-actions"><label class="btn small" for="${id}">${ico('upload')}${has ? 'Replace' : 'Browse files'}</label>${has ? `<button type="button" class="btn small" data-act="${delAct}">${ico('trash')}Remove</button>` : ''}</div></div><input type="file" id="${id}" class="sr-only" accept="image/png,image/jpeg,image/webp"></div>`;
+const adWho = (av, name, sub) => `<div class="who">${av}<div><div class="b">${esc(name)}</div><div class="muted sm">${sub}</div></div></div>`;
+function mDelClub(arg) {
+  const [kind, id] = arg.split(':'), isB = kind === 'b', b = isB ? S.branches.find(x => x.id === id) : S.branches.find(x => x.id === id.split('|')[0]), r = isB ? null : b && b.rooms.find(x => x.id === id.split('|')[1]);
+  if (!b || (!isB && !r)) return '';
+  return alertDlg({ title: isB ? 'Delete branch?' : 'Delete room?', text: isB ? `This removes the branch and its ${b.rooms.length} room(s). This can\u2019t be undone.` : `This removes the room from ${esc(b.name)}. This can\u2019t be undone.`, target: adWho(`<span class="av">${ico('pin')}</span>`, isB ? b.name : r.name, isB ? esc(b.addr || b.rooms.length + ' rooms') : esc(b.name)), act: isB ? 'brDel' : 'rmDel', id, confirm: `${ico('trash')}${isB ? 'Delete branch' : 'Delete room'}` });
+}
+const ia = (act, id, icon, label, cls = '', extra = '') => `<button class="icon-btn ia ${cls}" data-act="${act}"${id != null ? ` data-id="${id}"` : ''} title="${esc(label)}" aria-label="${esc(label)}" ${extra}>${ico(icon)}</button>`;
+function mDelMembers() {
+  const sel = memSel(), L = S.members.filter(m => sel[m.id]), kids = new Set(); L.forEach(m => deps(m.id).forEach(k => { if (!sel[k.id]) kids.add(k.id); }));
+  return alertDlg({ title: 'Delete ' + L.length + ' member' + (L.length === 1 ? '' : 's') + '?', text: `This permanently removes the selected members and their Club Access Cards${kids.size ? `, plus ${kids.size} linked dependent${kids.size === 1 ? '' : 's'}` : ''}. Class bookings are cancelled. This can\u2019t be undone.`, target: L.slice(0, 4).map(m => adWho(avatar(m), m.name, m.id)).join('') + (L.length > 4 ? `<div class="muted sm" style="padding-top:6px">and ${L.length - 4} more</div>` : ''), act: 'memDelSel', confirm: `${ico('trash')}Delete ${L.length}` });
+}
+function mDelMember(id) {
+  const m = member(id); if (!m) return '';
+  const kids = deps(id);
+  return alertDlg({ title: 'Delete member?', text: `This permanently removes the member and their Club Access Card ${esc(m.card)}.${kids.length ? ` Their ${kids.length} linked dependent${kids.length === 1 ? '' : 's'} (${kids.map(k => esc(k.name)).join(', ')}) will be removed too.` : ''} Class bookings are cancelled. This can\u2019t be undone.`, target: adWho(avatar(m), m.name, m.id + ' \u00b7 ' + esc(main(m).tier)), act: 'memDel', id: m.id, confirm: `${ico('trash')}Delete member` });
+}
+function mDelUser(id) {
+  const u = S.users.find(x => x.id === id); if (!u) return '';
+  return alertDlg({ title: 'Delete user?', text: 'They will lose access immediately. This can\u2019t be undone.', target: adWho(avatar(u), u.name, esc(u.email)), extra: '<p class="err" data-err></p>', act: 'userDel', id: u.id, confirm: `${ico('trash')}Delete user` });
+}
+
+/* ---------- modals ---------- */
+const shell = (title, sub, body) => `<div class="scrim" data-act="close"></div><div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><div><h2>${esc(title)}</h2>${sub ? `<p class="muted sm">${sub}</p>` : ''}</div><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></div><div class="modal-body">${body}</div></div>`;
+const memOpts = (fn, sel) => opts(MEMS().filter(fn).map(m => [m.id, `${m.name} (${m.id}) — ${status(m)}`]), sel);
+
+const FACILITIES = FAC.map(f => f.n);
+const planAccess = t => FAC.filter(f => OPEN_OK.includes(entOf(t, f.k).mode) || entOf(t, f.k).mode === 'limited').map(f => f.n);
+const hasAccess = (m, fac) => planAccess(tier(main(m).tier) || { perks: [] }).includes(fac) || (m.access || []).includes(fac);
+function accessSection(m) {
+  const t = tier(main(m).tier) || { perks: [] }, inc = planAccess(t), extra = (m.access || []).filter(f => !inc.includes(f)), left = FACILITIES.filter(f => !inc.includes(f) && !extra.includes(f)), edit = can('member.edit');
+  return `<div class="sec"><h3>Access</h3><p class="muted sm">Facilities this member can use. Plan access is automatic; add extra access for this member only.</p>
+    <div class="acc-chips">${inc.map(f => `<span class="acc-chip">${ico('tick')}${esc(f)}<small>Plan</small></span>`).join('')}${extra.map(f => `<span class="acc-chip extra">${ico('tick')}${esc(f)}<small>Added</small>${edit ? `<button type="button" class="acc-x" data-act="accDel" data-id="${m.id}|${esc(f)}" aria-label="Remove ${esc(f)} access" title="Remove access">${ico('x')}</button>` : ''}</span>`).join('')}</div>
+    ${left.length ? `<form class="acc-add" data-form="addAcc" data-id="${m.id}"><select name="fac" aria-label="Facility" ${edit ? '' : 'disabled'}>${left.map(f => `<option>${esc(f)}</option>`).join('')}</select>${gate('member.edit', `<button class="btn small" type="submit">${ico('plus')}Add access</button>`)}</form>` : '<p class="muted sm">This member already has access to every facility.</p>'}</div>`;
+}
+function mMember(id, asPage) {
+  const m = member(id); if (!m) return '';
+  const e = main(m), st = status(m), t = tier(e.tier), ds = deps(m.id), full = ds.length >= t.maxDeps;
+  const freezeForm = st === 'FROZEN' ? `<p class="sm">Frozen until <b>${show(e.frozenUntil)}</b>.</p>${gate('freeze.approve', `<button class="btn" data-act="unfreeze" data-id="${e.id}">${ico('snow')}Unfreeze now</button>`)}`
+    : st === 'EXPIRED' ? '<p class="muted sm">Expired accounts cannot be frozen — renew first.</p>'
+    : `<form class="f" data-form="freeze" data-id="${e.id}" data-calc="freeze"><div class="two"><label>Days<input type="number" name="days" min="1" value="${Math.min(7, t.freezeMax)}"></label><label>Start date<input type="date" name="start" value="${addDays(TODAY, 1)}" min="${TODAY}"></label></div>
+      <label>Reason<input type="text" name="reason" placeholder="e.g. Travel, injury" autocomplete="off"></label><div class="hint" id="frzHint">${esc(t.name)} allows up to ${t.freezeMax} days per freeze.</div><p class="err" data-err></p>
+      <div>${can('freeze.approve') ? gate('freeze.approve', '<button class="btn primary" type="submit">Freeze now</button>') : gate('freeze.request', '<button class="btn primary" type="submit">Submit freeze request</button>')}</div></form>`;
+  const fam = m.parentId ? `<p class="sm">Dependent (${esc(m.rel)}) of <b>${esc(e.name)}</b> — shares the ${esc(e.tier)} plan; ${m.card ? 'own card ' + m.card : 'no personal card (enters with the main member)'}.</p>${gate('member.edit', `<button class="btn small danger" data-act="removeDep" data-id="${m.id}">${ico('trash')}Unlink from family</button>`)}`
+    : t.maxDeps === 0 ? `<p class="muted sm">${esc(t.name)} is an individual plan.</p>`
+    : `<div style="display:flex;justify-content:space-between" class="sm"><b>Dependent quota</b><b>${ds.length} / ${t.maxDeps}</b></div><div class="bar ${full ? 'full' : ''}" style="margin:6px 0"><i style="width:${Math.min(100, ds.length / t.maxDeps * 100)}%"></i></div>
+      <div class="list">${ds.map(d => `<div><span class="who">${avatar(d)}<span><b>${esc(d.name)}</b><br><span class="muted sm">${esc(d.rel)} · ${d.card || 'no card'}</span></span></span><span class="row-actions">${badge(status(d))}${gate('member.edit', `<button class="btn small danger" data-act="removeDep" data-id="${d.id}" aria-label="Remove ${esc(d.name)}">Remove</button>`)}</span></div>`).join('') || '<div class="muted sm">No dependents linked.</div>'}</div>
+      ${full ? `<div class="banner warn" style="margin-top:8px">${ico('alert')}<span>Quota reached for ${esc(t.name)}.</span></div>` : can('member.edit') ? `<form class="f" data-form="addDep" data-id="${m.id}" style="margin-top:10px"><div class="two"><label>Name<input type="text" name="nm" autocomplete="off"></label><label>Relationship<select name="rel">${opts(['Spouse', 'Child', 'Parent', 'Sibling'].map(x => [x, x]), '')}</select></label></div><p class="err" data-err></p><div><button class="btn small primary" type="submit">${ico('plus')}Add dependent</button></div></form>` : `<div style="margin-top:8px">${gate('member.edit', '<button class="btn small" type="button">Add dependent</button>')}</div>`}`;
+  const subTxt = `${m.id} · card ${m.card || '\u2014'} · joined ${show(m.joined)}`, body = `
+    <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">${badge(st)}${m.inside ? badge('INSIDE') : badge('OUTSIDE')}<span class="muted sm">${esc(e.tier)} · ${e.term} · expires ${show(e.expiry)}</span></div>
+    <form class="f" data-form="edit" data-id="${m.id}"><div class="two"><label>Name<input type="text" name="nm" value="${esc(m.name)}" ${can('member.edit') ? '' : 'disabled'}></label><label>Phone<input type="tel" name="phone" value="${esc(m.phone)}" ${can('member.edit') ? '' : 'disabled'}></label></div><div class="two"><label>Email or Telegram<input type="text" name="contact" value="${esc(m.email || m.telegram || '')}" placeholder="name@email.com or @username" ${can('member.edit') ? '' : 'disabled'}></label><label>ID number<input type="text" name="idNo" value="${esc(m.idNo || '')}" ${can('member.edit') ? '' : 'disabled'}></label></div><p class="err" data-err></p><div>${gate('member.edit', '<button class="btn small" type="submit">Save changes</button>')}</div></form>
+    ${can('onboard.create') ? `<div style="margin-top:10px"><button class="btn small" data-act="renew" data-id="${e.id}">${ico('receipt')}Renew / change plan</button></div>` : ''}
+    ${accessSection(m)}<div class="sec"><h3>Freeze</h3>${freezeForm}</div><div class="sec"><h3>Family membership</h3>${fam}</div>`;
+  if (asPage) return { m, e, subTxt, body };
+  return shell(m.name, subTxt, body);
+}
+
+function pProfile(id) {
+  const p = mMember(id, true); if (!p) return '';
+  return `<div class="page-head pf-head"><div class="pf-title"><button type="button" class="btn small" data-act="pfBack">${ico('arrowl')}<span>Members</span></button><div class="who">${avatar(p.m)}<div><h2>${esc(p.m.name)}</h2><p class="muted sm">${p.subTxt}</p></div></div></div></div>
+  <div class="pf-grid"><div class="pf-col"><section class="card pad pf-main">${p.body}</section><section class="card pad pf-inv">${memInvoices(p.m)}</section></div><aside class="pf-side"><section class="card pf-cards">${memCardsSec(p.m)}</section></aside></div>`;
+}
+
+function memCardsSec(m) {
+  const e = main(m), ds = deps(e.id);
+  const fam = [e].concat(ds).filter(x => x.card), side = ui.cardSide || 'both';
+  const cardsSec = `<section class="mg-cards"><div class="mg-inv-h"><b>Membership card${fam.length > 1 ? 's' : ''}</b><span class="row-actions"><span class="cs-seg" role="group" aria-label="Card side">${[['both', 'Both'], ['front', 'Front'], ['back', 'Back']].map(([k, l]) => `<button type="button" class="${side === k ? 'on' : ''}" aria-pressed="${side === k}" data-act="cardSide" data-id="${k}">${l}</button>`).join('')}</span>${fam.length ? `<button type="button" class="btn small" data-act="printCards">${ico('card')}Print</button>` : ''}</span></div><div class="mg-cards-w">${fam.length ? `<div id="cardsArea" class="cards-col" data-side="${side}">${fam.map(accessCard).join('')}</div>` : '<p class="muted sm">No card has been issued yet.</p>'}</div></section>`;
+  return cardsSec;
+}
+
+/* ---------- data integrity: keep related records in step with an action ---------- */
+/* Deleting members also clears their card history, overrides and notifications (invoices stay: they are financial records). */
+const purgeMembers = gone => {
+  S.visits = S.visits.filter(v => !gone.includes(v.memberId));
+  S.overrides = (S.overrides || []).filter(o => !gone.includes(o.memberId));
+  S.notifs = S.notifs.filter(n => !gone.includes(n.mid));
+};
+/* Refund / void gives back what the invoice granted: the membership period (and plan) and the promo use. */
+function rollbackMembership(r) {
+  const m = member(r.memberId); if (!m) return '';
+  const e = main(m), group = [e].concat(deps(e.id));
+  const latest = S.receipts.filter(x => x.memberId === e.id && (!x.status || x.status === 'PAID')).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const pr = r.promoCode && S.promos.find(p => p.code === r.promoCode); if (pr) pr.used = Math.max(0, (pr.used || 0) - 1);
+  if (!latest || latest.id !== r.id) return 'earlier invoice \u2014 membership dates unchanged';
+  if (r.kind === 'New member') { group.forEach(x => { x.expiry = addDays(TODAY, -1); x.frozen = false; x.frozenUntil = null; }); return 'membership ended'; }
+  const p = r.prev || { expiry: addDays(e.expiry, -(r.term === 'Yearly' ? 365 : 30)), tier: e.tier, term: e.term };
+  group.forEach(x => { x.expiry = p.expiry; x.tier = p.tier; x.term = p.term; });
+  return 'membership back to ' + show(p.expiry) + (p.tier !== r.tier ? ' on ' + p.tier : '');
+}
+/* A branch / room that is still in use cannot be deleted (it would leave members, staff, plans or classes pointing at nothing). */
+const branchUse = bid => { const b = S.branches.find(x => x.id === bid); if (!b) return ''; const pid = primaryBranch().id, names = b.rooms.map(r => r.name);
+  const n = [['member', S.members.filter(m => !m.parentId && (m.branch || pid) === bid).length], ['staff user', S.users.filter(u => u.branch === bid).length], ['plan', S.tiers.filter(t => t.branch === bid).length], ['class session', S.sessions.filter(x => names.includes(x.loc)).length]].filter(x => x[1]);
+  return n.length ? `${b.name} still has ${n.map(([k, c]) => c + ' ' + k + (c === 1 ? '' : 's')).join(', ')}. Move or remove them first.` : ''; };
+const roomUse = name => { const c = S.sessions.filter(x => x.loc === name).length; return c ? `This room still has ${c} class session${c === 1 ? '' : 's'}. Cancel or move them first.` : ''; };
+
+function memInvoices(m, first) {
+  const e = main(m);
+  const recs = S.receipts.filter(r => r.memberId === e.id || r.memberId === m.id).sort((x, y) => y.at.localeCompare(x.at));
+  return `<div class="mg-inv${first ? ' first' : ''}"><div class="mg-inv-h"><b>Invoices & receipts</b><span class="muted sm">${recs.length} record${recs.length === 1 ? '' : 's'}</span></div>
+    <div class="mg-inv-w"><table><thead><tr><th>Invoice</th><th>Description</th><th>Method</th><th class="right">Amount</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${recs.map(r => { const sx = r.status || 'PAID', cf = ui.mgConfirm || '', btnR = (a, l, ic, cls) => { const pk = a === 'mgRefund' ? 'receipt.refund' : 'receipts.all', ask = cf === a + r.id, lab = ask ? 'Confirm ' + l.toLowerCase() : l; return can(pk) ? ia(a, r.id, ask ? 'check' : ic, lab, ask ? 'ok ask' : cls) : `<button type="button" class="icon-btn ia ${cls}" disabled title="${esc(RBAC.needAction(pk))}" aria-label="${esc(l)}">${ico(ic)}</button>`; };
+      return `<tr><td><b>${esc(r.id)}</b><div class="muted sm">${show(r.date)}</div></td><td>${r.kind === 'Renewal' ? 'Renewal: ' + esc(r.tier) : 'New membership'}</td><td><span class="pm pm-${String(r.method).replace(/[^A-Za-z]/g, '')}">${esc(r.method)}</span></td><td class="right">${money(r.total)}</td><td><span class="pm pm-${sx}">${{ PAID: 'Paid', REFUNDED: 'Refunded', VOID: 'Void' }[sx]}</span></td><td class="right"><span class="row-actions" style="justify-content:flex-end">${ia('receipt', r.id, 'receipt', 'View invoice')}${sx === 'PAID' ? btnR('mgRefund', 'Refund', 'swap', '') + btnR('mgVoid', 'Void', 'ban', 'dng') : ''}</span></td></tr>`; }).join('') || '<tr><td colspan="6" class="empty">No invoices yet.</td></tr>'}</tbody></table></div></div>`;}
+
+function dManage(id) {
+  const m = member(id); if (!m) return '';
+  const e = main(m), st = status(m), t = tier(e.tier), ds = deps(e.id), tab = ['ov', 'sub', 'bk'].includes(ui.mgTab) ? ui.mgTab : 'ov', pn = ui.mgPanel;
+  const ov = can('member.override'), need = esc(RBAC.needAction('member.override'));
+  const stL = { ACTIVE: 'Active', EXPIRED: 'Expired', FROZEN: 'Frozen', SUSPENDED: 'Suspended' }[st];
+  const btn = (act, ic, label, cls, extra) => `<button type="button" class="mg-btn ${cls || ''}" data-act="${act}" ${extra || ''}>${ico(ic)}<span>${label}</span></button>`;
+  const recs = S.receipts.filter(r => r.memberId === e.id || r.memberId === m.id).sort((a, b) => b.at.localeCompare(a.at));
+  const books = S.sessions.filter(x => x.booked.includes(m.id) || (x.voided || []).includes(m.id)).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  const feed = [].concat(
+    recs.map(r => ({ at: r.at, d: r.date, t: (r.kind === 'Renewal' ? 'Renewed on ' : 'Joined on ') + r.tier + ' plan. Total ' + money(r.total) })),
+    recs.map(r => ({ at: r.at, d: r.date, t: 'Paid ' + money(r.total) + ' by ' + r.method })),
+    books.map(x => ({ at: x.date + 'T' + x.time, d: x.date, t: (x.cancelled ? 'Booking cancelled: ' : 'Booked ') + x.title + ' on ' + show(x.date) + ' ' + x.time })),
+    S.visits.filter(v => v.memberId === m.id && v.type !== 'DENIED').map(v => ({ at: v.t, d: v.t.slice(0, 10), t: (v.type === 'CHECK_OUT' ? 'Checked out' : 'Checked in') + (v.door ? ' \u00b7 ' + v.door : '') }))
+  ).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+  const br = (S.branches.find(b => b.primary) || S.branches[0] || {}).name || '\u2014';
+  const cell = (k, v) => `<div class="mg-c"><span>${k}</span><b>${v}</b></div>`;
+  const over = `<section class="mg-over"><div class="mg-lbl">${ico('lock')}Admin overrides</div>
+    <div class="mg-btns">${btn('mgPanel', 'cal', 'Extend / modify expiry date', pn === 'extend' ? 'on' : '', 'data-id="extend"' + (ov ? '' : ' disabled title="' + need + '"'))}${btn('mgPanel', 'snow', st === 'FROZEN' ? 'Manage freeze' : 'Freeze', pn === 'freeze' ? 'on' : '', 'data-id="freeze"')}
+    ${st === 'SUSPENDED' ? btn('mgReinstate', 'tick', 'Reinstate account', '', ov ? '' : 'disabled title="' + need + '"') : btn('mgPanel', 'alert', 'Suspend account', 'warn' + (pn === 'suspend' ? ' on' : ''), 'data-id="suspend"' + (ov ? '' : ' disabled title="' + need + '"'))}</div>
+    ${pn === 'extend' && ov ? `<form class="f mg-form" data-form="extend" data-id="${m.id}"><label>New expiry date<input type="date" name="date" value="${e.expiry}"></label><label>Reason<input type="text" name="reason" placeholder="e.g. Goodwill extension" autocomplete="off"></label><p class="err" data-err></p><div class="row-actions"><button class="btn small primary" type="submit">Save expiry</button><button class="btn small" type="button" data-act="mgPanel" data-id="extend">Cancel</button></div></form>` : ''}
+    ${pn === 'suspend' && ov ? `<form class="f mg-form" data-form="suspend" data-id="${m.id}"><div class="banner warn">${ico('alert')}<span>Suspended members are denied at every card gate until reinstated.</span></div><label>Reason<input type="text" name="reason" placeholder="e.g. Unpaid balance" autocomplete="off"></label><p class="err" data-err></p><div class="row-actions"><button class="btn small danger" type="submit">Suspend account</button><button class="btn small" type="button" data-act="mgPanel" data-id="suspend">Cancel</button></div></form>` : ''}
+    ${pn === 'freeze' ? `<div class="mg-form">${st === 'FROZEN' ? `<p class="sm">Frozen until <b>${show(e.frozenUntil)}</b>.</p>${gate('freeze.approve', `<button class="btn small" data-act="unfreeze" data-id="${e.id}">${ico('snow')}Unfreeze now</button>`)}` : st === 'EXPIRED' || st === 'SUSPENDED' ? `<p class="muted sm">${st === 'EXPIRED' ? 'Expired accounts cannot be frozen \u2014 renew first.' : 'Reinstate the account before freezing.'}</p>` : `<form class="f" data-form="freeze" data-id="${e.id}"><div class="two"><label>Days<input type="number" name="days" min="1" value="${Math.min(7, t.freezeMax)}"></label><label>Start date<input type="date" name="start" value="${addDays(TODAY, 1)}" min="${TODAY}"></label></div><label>Reason<input type="text" name="reason" placeholder="e.g. Travel, injury" autocomplete="off"></label><div class="hint">${esc(t.name)} allows up to ${t.freezeMax} days per freeze.</div><p class="err" data-err></p><div>${can('freeze.approve') ? gate('freeze.approve', '<button class="btn small primary" type="submit">Freeze now</button>') : gate('freeze.request', '<button class="btn small primary" type="submit">Submit freeze request</button>')}</div></form>`}</div>` : ''}
+    ${!ov ? `<p class="hint">Extend expiry and Suspend are Admin-only. You can still submit a freeze request.</p>` : ''}</section>`;
+  const tabs = `<div class="mg-tabs" role="tablist">${[['ov', 'Overview'], ['sub', 'Subscription & payments'], ['bk', 'Bookings']].map(([k, l]) => `<button type="button" role="tab" class="mg-tab ${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="mgTab" data-id="${k}">${l}</button>`).join('')}</div>`;
+  const rowsOf = list => `<div class="mg-rows">${list.map(x => `<div><span class="muted">${x.d ? show(x.d) : ''}</span><span>${x.t}</span></div>`).join('') || '<div><span class="muted">No activity yet.</span></div>'}</div>`;
+  const overview = `<div class="mg-box">${cell('Member ID', m.id)}${cell('Branch', esc(branchName(memBranch(m))))}${cell('Phone', esc(m.phone || '\u2014'))}${cell('Email', esc(m.email || '\u2014'))}${cell('Telegram', esc(m.telegram || '\u2014'))}${cell('ID number', esc(m.idNo || '\u2014'))}${m.dob ? cell('Date of birth', esc(show(m.dob)) + ' (' + ageOf(m.dob) + ' yrs)') : ''}${m.parentId ? cell('Policy', ageOf(m.dob) !== null && ageOf(m.dob) < 18 ? 'Junior / Minor' : 'Adult') : ''}${cell('Branch', esc(br))}${cell('Joined', m.joined ? show(m.joined) : '\u2014')}<div class="mg-c fill"></div></div>
+    <h3 class="mg-h">Recent activity</h3>${rowsOf(feed.map(x => ({ d: x.d, t: esc(x.t) })))}
+    <div style="margin-top:20px">${gate('member.edit', `<button type="button" class="btn small" data-act="mgFull">Open full profile</button>`)}</div>`;
+  const sub = memInvoices(m, true);
+  const bk = `<h3 class="mg-h" style="margin-top:0">Bookings</h3>${rowsOf(books.map(x => ({ d: x.date, t: esc(x.title) + ' \u00b7 ' + x.time + ' \u00b7 ' + esc(x.loc) + (x.cancelled ? ' \u00b7 <span class="muted">Cancelled</span>' : '') })))}`;
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right mg-drawer" role="dialog" aria-modal="true" aria-label="Manage member">
+    <header class="dl-head"><div class="who">${avatar(m)}<div><h2>${esc(m.name)}</h2><p class="muted sm">${m.id} \u00b7 ${esc(e.tier)} \u00b7 ${stL}</p></div></div><button type="button" class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    ${over}${tabs}<div class="dl-body mg-body">${tab === 'ov' ? overview : tab === 'sub' ? sub : bk}</div></aside>`;
+}
+/* ---------- Settings page: Profile / Account / Notifications / Appearance ---------- */
+const ST_TABS = [['profile', 'Profile', 'users'], ['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['appearance', 'Appearance', 'sliders']];
+const NTYPE = { payment: ['Payments & refunds', 'Payments received, refunds and voided invoices'], promo: ['Promotions', 'Promo codes going live or ending'], checkin: ['Check-ins', 'Members tapping in at a gate'], checkout: ['Check-outs', 'Members tapping out'],
+  alert: ['Alerts', 'Denied entries and suspended accounts'], freeze: ['Freeze requests', 'Requests waiting for a decision'], class: ['Class updates', 'Classes scheduled or cancelled'], user: ['Club & staff changes', 'Users, branches and rooms'] };
+const nfOn = type => !(prefs.notify && prefs.notify.off && prefs.notify.off[type]);
+const nfToastOn = type => !(prefs.notify && prefs.notify.toast === false) && nfOn(type);
+const stRow = (title, desc, ctl) => `<div class="st-row"><div><b>${title}</b>${desc ? `<div class="muted sm">${desc}</div>` : ''}</div><div class="st-ctl">${ctl}</div></div>`;
+const stSwitch = (act, id, on, label) => `<label class="sw2"><input type="checkbox" role="switch" data-act="${act}" data-id="${id}" ${on ? 'checked' : ''} aria-label="${esc(label)}"><i></i></label>`;
+function stProfile() {
+  const u = myUser() || {}, r = RBAC.ROLES[S.role];
+  return `<h3>${esc(tr('Profile'))}</h3><p class="muted sm st-sub">How you appear to the rest of the team.</p>
+    ${uploader('profPhoto', !!prefs.photos[S.role], userAvatar(S.role), 'photoDel')}
+    <form class="f st-form" data-form="stProfile" autocomplete="off">
+      <div class="two"><label>Full name<input type="text" value="${esc(u.name || r.user)}" disabled><small class="muted">Names are changed by an Admin so classes and records stay linked.</small></label>
+        <label>Role<input type="text" value="${esc(tr(r.label))}" disabled></label></div>
+      <div class="two"><label>Email<input type="email" name="email" value="${esc(u.email || '')}" placeholder="name@riverside.club" maxlength="80"></label>
+        <label>Phone<input type="tel" name="phone" value="${esc(u.phone || '')}" placeholder="012 345 678" maxlength="20"></label></div>
+      <label>Branch<input type="text" value="${esc(myBranch() ? branchName(myBranch()) : 'All branches')}" disabled></label>
+      <p class="err" data-err role="alert"></p>
+      <div class="row-actions"><button class="btn primary" type="submit">Save profile</button></div></form>`;
+}
+function stAccount() {
+  const u = myUser() || {}, r = RBAC.ROLES[S.role];
+  return `<h3>${esc(tr('Account'))}</h3><p class="muted sm st-sub">Sign-in details and security.</p>
+    <div class="st-list">${stRow('Username', 'Used to sign in', `<code>${esc(u.uid || '\u2014')}</code>`)}${stRow('Role', esc(r.blurb), `<span class="role-badge ${S.role}">${esc(tr(r.label))}</span>`)}${stRow('Status', '', badge(String(u.status || 'ACTIVE').toUpperCase() === 'ACTIVE' ? 'ACTIVE' : 'EXPIRED', String(u.status || 'ACTIVE').toLowerCase().replace(/^./, c => c.toUpperCase())))}</div>
+    <h4 class="st-h4">Change password</h4>
+    <form class="f st-form" data-form="stPass" autocomplete="off">
+      <label>Current password<input type="password" name="cur" autocomplete="current-password"></label>
+      <div class="two"><label>New password<input type="password" name="nw" autocomplete="new-password" placeholder="At least 8 characters"></label><label>Confirm new password<input type="password" name="cf" autocomplete="new-password"></label></div>
+      <p class="err" data-err role="alert"></p>
+      <div class="row-actions"><button class="btn primary" type="submit">Update password</button></div></form>
+    <h4 class="st-h4">Session &amp; demo data</h4>
+    <div class="st-list">${stRow('Sign out', 'End this session on this browser', `<button class="btn" data-act="logoutAsk">${ico('logout')}Sign out</button>`)}
+      ${stRow('Live demo feed', 'Simulated card taps while you work', stSwitch('liveTog', 'live', ui.live, 'Live demo feed'))}
+      ${stRow('Reset demo data', 'Return members, receipts and classes to the sample data', `<button class="btn" data-act="reset">Reset demo data</button>`)}</div>`;
+}
+function stNotifications() {
+  const types = RBAC.ROLES[S.role].notify, master = !(prefs.notify && prefs.notify.toast === false);
+  return `<h3>${esc(tr('Notifications'))}</h3><p class="muted sm st-sub">Choose which pop-up alerts you see on this browser. The bell keeps a full list for your role either way.</p>
+    <div class="st-list">${stRow('Pop-up alerts', 'Show a message in the corner when something happens', stSwitch('nfTog', '*', master, 'Pop-up alerts'))}</div>
+    <h4 class="st-h4">Alert types for ${esc(tr(RBAC.ROLES[S.role].label))}</h4>
+    <div class="st-list ${master ? '' : 'st-off'}">${types.filter(t => NTYPE[t]).map(t => stRow(esc(NTYPE[t][0]), esc(NTYPE[t][1]), stSwitch('nfTog', t, nfOn(t), NTYPE[t][0]))).join('')}</div>`;
+}
+function stAppearance() {
+  const th = prefs.theme, accName = prefs.accent === 'custom' ? 'Custom' : (ACCENTS[prefs.accent] || ['Default'])[0];
+  const themeCard = (k, label, desc) => `<button type="button" class="opt-card th-card ${th === k ? 'on' : ''}" role="radio" aria-checked="${th === k}" data-act="stTheme" data-id="${k}">
+    <span class="th-prev th-${k}" aria-hidden="true"><i class="tp-side"></i><i class="tp-bar"></i><i class="tp-card"></i><i class="tp-card b"></i></span>
+    <span class="opt-t"><b>${label}</b><small>${desc}</small></span>${th === k ? `<span class="opt-tick">${ico('tick')}</span>` : ''}</button>`;
+  const langCard = (k, glyph, label, desc) => `<button type="button" class="opt-card lg-card ${prefs.lang === k ? 'on' : ''}" role="radio" aria-checked="${prefs.lang === k}" data-act="setLang" data-id="${k}">
+    <span class="lg-glyph" aria-hidden="true">${glyph}</span><span class="opt-t"><b>${label}</b><small>${desc}</small></span>${prefs.lang === k ? `<span class="opt-tick">${ico('tick')}</span>` : ''}</button>`;
+  return `<h3>${esc(tr('Appearance'))}</h3><p class="muted sm st-sub">Make the app look the way you like. Saved in this browser.</p>
+    <div class="st-block"><div class="st-bh"><b>${esc(tr('Theme'))}</b><span class="muted sm">Choose how the app looks. System follows your device.</span></div>
+      <div class="opt-grid th-grid" role="radiogroup" aria-label="${esc(tr('Theme'))}">${themeCard('light', esc(tr('Light')), 'Bright and clean')}${themeCard('dark', esc(tr('Dark')), 'Easy on the eyes')}${themeCard('system', esc(tr('System')), 'Match my device')}</div></div>
+    <div class="st-block"><div class="st-bh"><b>${esc(tr('Accent color'))}</b><span class="muted sm">Buttons, links and highlights. Now: <b>${esc(accName)}</b></span></div>
+      <div class="swatches" role="radiogroup" aria-label="${esc(tr('Accent color'))}">${Object.entries(ACCENTS).map(([k, [l, c]]) => `<button type="button" class="swatch${k === 'default' ? ' none' : ''}" role="radio" aria-checked="${prefs.accent === k}" aria-label="${l}" title="${l}" data-act="setAccent" data-id="${k}" ${c ? `style="--sw:${c}"` : ''}></button>`).join('')}<label class="swatch custom" title="Custom" aria-checked="${prefs.accent === 'custom'}"><input type="color" data-accent-custom value="${prefs.customAccent}" aria-label="Custom accent color"></label></div>
+      <div class="acc-prev" aria-label="Preview"><button type="button" class="btn primary small" tabindex="-1">Primary action</button><button type="button" class="btn small" tabindex="-1">Secondary</button><span class="badge b-ACTIVE">Active</span><a href="#" class="acc-link" tabindex="-1" onclick="return false">Link</a></div></div>
+    <div class="st-block"><div class="st-bh"><b>${esc(tr('Language'))}</b><span class="muted sm">Khmer translates the interface labels. Names and notes you type stay as entered.</span></div>
+      <div class="opt-grid lg-grid" role="radiogroup" aria-label="${esc(tr('Language'))}">${langCard('en', 'EN', 'English', 'Default')}${langCard('km', '\u1781\u17d2', '\u1781\u17d2\u1798\u17c2\u179a (Khmer)', 'Interface in Khmer')}</div></div>
+    <div class="st-block"><div class="st-bh"><b>Layout</b></div><div class="st-list">${stRow('Compact sidebar', 'Show only icons in the sidebar to leave more room for content', stSwitch('sideTog', 'side', !!prefs.collapsed, 'Compact sidebar'))}</div></div>`;
+}
+function pSettings() {
+  const tab = ST_TABS.some(t => t[0] === ui.stab) ? ui.stab : 'profile';
+  const body = { profile: stProfile, account: stAccount, notifications: stNotifications, appearance: stAppearance }[tab]();
+  return `<div class="page-head"><div><h2>${esc(tr('Settings'))}</h2><p class="muted">Manage your profile, account, notifications and appearance.</p></div>
+    <div class="row-actions"><button class="btn" data-act="settingsBack">${ico('arrowl')}Back</button></div></div>
+  <div class="st-wrap"><nav class="st-nav" role="tablist" aria-label="Settings sections">${ST_TABS.map(([k, l, ic]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="stab" data-id="${k}">${ico(ic)}<span>${esc(tr(l))}</span></button>`).join('')}</nav>
+    <section class="card pad st-pane" role="tabpanel">${body}</section></div>`;
+}
+/* ---------- sign-in: demo-only client-side check. Real authentication must be done on the backend. ---------- */
+const sha256 = (() => {
+  const K = [], H0 = []; let n = 2, c = 0; const isP = x => { for (let i = 2; i * i <= x; i++) if (x % i === 0) return false; return true; };
+  while (c < 64) { if (isP(n)) { if (c < 8) H0[c] = (Math.pow(n, .5) % 1) * 4294967296 | 0; K[c] = (Math.cbrt(n) % 1) * 4294967296 | 0; c++; } n++; }
+  const rr = (v, s) => (v >>> s) | (v << (32 - s));
+  return str => {
+    const b = new TextEncoder().encode(str), len = b.length, nb = ((len + 8) >> 6) + 1, w = new Int32Array(nb * 16), x = new Int32Array(64), h = H0.slice();
+    for (let i = 0; i < len; i++) w[i >> 2] |= b[i] << (24 - (i % 4) * 8);
+    w[len >> 2] |= 0x80 << (24 - (len % 4) * 8); w[nb * 16 - 1] = len * 8;
+    for (let o = 0; o < w.length; o += 16) {
+      for (let t = 0; t < 16; t++) x[t] = w[o + t];
+      for (let t = 16; t < 64; t++) { const s0 = rr(x[t - 15], 7) ^ rr(x[t - 15], 18) ^ (x[t - 15] >>> 3), s1 = rr(x[t - 2], 17) ^ rr(x[t - 2], 19) ^ (x[t - 2] >>> 10); x[t] = (x[t - 16] + s0 + x[t - 7] + s1) | 0; }
+      let [a, b2, c2, d, e, f, g, hh] = h;
+      for (let t = 0; t < 64; t++) { const S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25), ch = (e & f) ^ (~e & g), t1 = (hh + S1 + ch + K[t] + x[t]) | 0, S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22), mj = (a & b2) ^ (a & c2) ^ (b2 & c2), t2 = (S0 + mj) | 0; hh = g; g = f; f = e; e = (d + t1) | 0; d = c2; c2 = b2; b2 = a; a = (t1 + t2) | 0; }
+      [a, b2, c2, d, e, f, g, hh].forEach((v, i) => { h[i] = (h[i] + v) | 0; });
+    }
+    return h.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
+  };
+})();
+const DEMO_PW = 'Riverside@123';
+const pwOk = (u, pw) => u.pwHash ? u.pwHash === sha256((u.salt || '') + ':' + pw) : pw === DEMO_PW;
+const setPw = (u, pw) => { u.salt = Math.random().toString(36).slice(2, 10); u.pwHash = sha256(u.salt + ':' + pw); };
+const QUICK_LOGIN = [['admin', 1], ['desk', 2], ['coach', 2]];
+const quickUsers = () => QUICK_LOGIN.flatMap(([r, n]) => S.users.filter(u => u.role === r && u.status === 'ACTIVE').slice(0, n));
+function signInAs(u) {
+  S.me = u.id; S.role = u.role; RBAC.ROLES[u.role].user = u.name;
+  ui.signedOut = false; ui.settingsPage = false; ui.ob = freshOb(); ui.done = null; ui.drawer = null; ui.modal = null; ui.profile = null; ui.msel = {}; ui.profileOpen = ui.notifOpen = false; ui.sub = null;
+  if (!RBAC.tabAllowed(u.role, ui.tab)) ui.tab = RBAC.firstTab(u.role);
+  save(); render(); window.scrollTo(0, 0); toast('Signed in as ' + u.name + ' (' + RBAC.ROLES[u.role].label + ').', 'info');
+}
+function loginHtml() {
+  const ru = prefs.rememberUser || '', q = quickUsers(), cn = (S.club && S.club.name) || 'Riverside Sports Club', tag = (S.club && S.club.tagline) || 'Gym \u00b7 Pool \u00b7 Tennis';
+  return `<div class="auth auth-split">
+    <main class="lg-side"><div class="login-wrap">
+      <form class="login" data-form="login" autocomplete="on" novalidate>
+        <div class="login-brand"><div class="logo" aria-hidden="true">${esc(cn[0])}</div><div><b>${esc(cn)}</b><span class="muted sm">Membership management</span></div></div>
+        <h2>Welcome back</h2><p class="muted sm lg-sub">Sign in with your username and password.</p>
+        <label class="lg-f"><span>Username</span><input type="text" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(ru)}" placeholder="e.g. bunna.seng"></label>
+        <label class="lg-f"><span>Password</span><span class="pw"><input type="password" name="password" autocomplete="current-password" placeholder="Enter your password"><button type="button" class="pw-btn" data-act="pwToggle" aria-label="Show or hide password">${ico('key')}</button></span></label>
+        <label class="lg-rem"><input type="checkbox" name="remember" ${ru ? 'checked' : ''}><span>Remember me</span></label>
+        <p class="err" data-err role="alert"></p>
+        <button class="btn primary lg-go" type="submit">${ico('login')}Sign in</button>
+      </form>
+      <section class="ql" aria-label="Quick login"><div class="ql-h"><span class="ql-line"></span><b>Quick login</b><span class="ql-line"></span></div>
+        <div class="ql-list">${q.map(u => `<button type="button" class="ql-item" data-act="qlogin" data-id="${u.id}"><span class="av">${esc(initials(u.name))}</span><span class="ql-t"><b>${esc(u.name)}</b><span class="muted sm">${esc(u.branch ? branchName(u.branch) : 'All branches')}</span></span><span class="role-badge ${u.role}">${esc(tr(RBAC.ROLES[u.role].label))}</span></button>`).join('') || '<p class="muted sm">No active accounts.</p>'}</div>
+        <p class="muted sm ql-note">Demo accounts \u00b7 password <code>${DEMO_PW}</code></p></section>
+    </div></main></div>`;
+}
+function renderAuth() {
+  const root = $('#authRoot'), app = $('.app'), was = !!root.querySelector('.login');
+  app.hidden = ui.signedOut; root.innerHTML = ui.signedOut ? loginHtml() : '';
+  if (ui.signedOut && !was) { const f = root.querySelector(prefs.rememberUser ? 'input[name=password]' : 'input[name=username]'); if (f) f.focus(); }
+}
+function mReceipt(id) { const r = S.receipts.find(x => x.id === id); return r ? shell('Invoice ' + invNo(r), '', invoiceHtml(r) + `<div class="row-actions" style="margin-top:12px;justify-content:flex-end"><button type="button" class="btn small" data-act="printInv">${ico('receipt')}Print invoice</button></div>`) : ''; }
+/* ---------- quick booking: find member -> tap a session ---------- */
+const qbMatch = m => { const q = ((ui.qb && ui.qb.q) || '').trim().toLowerCase(); return status(m) === 'ACTIVE' && (!q || [m.name, m.id, m.phone, m.card].join(' ').toLowerCase().includes(q)); };
+const qbReason = (s, m) => s.booked.includes(m.id) ? 'Booked' : s.booked.length >= s.cap ? 'Full' : (s.plans && s.plans.length && !s.plans.includes(main(m).tier)) ? 'Plan not eligible' : (s.type === 'Court' && !hasAccess(m, 'Tennis Courts')) ? 'No court access' : '';
+function qbMembers() {
+  const list = MEMS().filter(qbMatch).sort((a, b) => a.name.localeCompare(b.name)).slice(0, 6);
+  return list.map(m => `<button type="button" class="cbx-opt" data-act="qbPick" data-id="${m.id}">${avatar(m)}<span class="cbx-t"><b>${esc(m.name)}</b><span class="muted sm">${m.id} \u00b7 ${esc(main(m).tier)} \u00b7 ${esc(m.phone || '\u2014')}</span></span>${badge(status(m))}</button>`).join('') || '<div class="cbx-empty">No active member matches.</div>';
+}
+function qbSessions(m) {
+  const q = ui.qb || {}, end = addDays(TODAY, 14), sq = (q.sq || '').trim().toLowerCase();
+  const list = classScope().filter(x => x.date <= end && ['OPEN', 'FULL'].includes(sStatus(x)[0]) && (!q.type || x.type === q.type) && (!q.avail || !qbReason(x, m)) && (!sq || [x.title, x.coach, x.loc].join(' ').toLowerCase().includes(sq))).sort((p, r) => (p.date + p.time).localeCompare(r.date + r.time)).slice(0, 40);
+  if (!list.length) return `<div class="qb-empty">${ico('cal')}<b>No sessions found</b><span>Try another filter or clear the search.</span></div>`;
+  let day = '';
+  return list.map(x => { const r = qbReason(x, m), left = x.cap - x.booked.length, pct = Math.min(100, Math.round(x.booked.length / x.cap * 100)), head = x.date !== day ? (day = x.date, `<div class="qb-day">${x.date === TODAY ? 'Today' : x.date === addDays(TODAY, 1) ? 'Tomorrow' : dayName(x.date)} <span>${show(x.date)}</span></div>`) : '';
+    const act = r === 'Booked' ? `<span class="qb-done">${ico('tick')}Booked</span>` : r ? `<span class="qb-no">${r}</span>` : `<button type="button" class="btn small primary" data-act="qbBook" data-id="${x.id}">Book</button>`;
+    return head + `<div class="qb-row${r ? ' off' : ''}${r === 'Booked' ? ' got' : ''}"><div class="qb-time"><b>${x.time}</b><span>${sEnd(x)}</span></div><div class="qb-t"><span class="qb-ti"><b>${esc(x.title)}</b>${x.type === 'Court' ? '<span class="chip">Court</span>' : ''}</span><span class="muted sm">${esc(x.loc)} \u00b7 ${esc(x.coach)}</span><span class="qb-cap"><span class="qb-bar ${pct >= 100 ? 'full' : left <= 2 ? 'low' : ''}"><i style="width:${pct}%"></i></span><span class="qb-sp">${left > 0 ? left + (left === 1 ? ' spot' : ' spots') + ' left' : 'Full'}</span></span></div><div class="qb-act">${act}</div></div>`; }).join('');
+}
+function mQuick() {
+  const q = ui.qb || (ui.qb = { q: '', mid: '' }), m = q.mid ? member(q.mid) : null;
+  const steps = `<div class="qb-steps"><span class="${m ? 'done' : 'on'}"><b>${m ? ico('tick') : 1}</b>Member</span><i></i><span class="${m ? 'on' : ''}"><b>2</b>Session</span></div>`;
+  const chip = (v, l) => `<button type="button" class="${(q.type || '') === v ? 'on' : ''}" aria-pressed="${(q.type || '') === v}" data-act="qbType" data-id="${v}">${l}</button>`;
+  const body = m
+    ? `<div class="qb-who">${avatar(m)}<div><b>${esc(m.name)}</b><div class="muted sm">${m.id} \u00b7 ${esc(main(m).tier)} plan</div></div>${badge(status(m))}<button type="button" class="btn small" data-act="qbChange">Change</button></div>
+      <div class="qb-filters"><div class="cs-seg" role="group" aria-label="Type">${chip('', 'All')}${chip('Class', 'Classes')}${chip('Court', 'Courts')}</div><div class="cbx-search qb-search qb-ss">${ico('search')}<input type="text" id="qbs" value="${esc(q.sq || '')}" placeholder="Search class, coach, room" autocomplete="off"></div><label class="qb-av"><input type="checkbox" id="qbAvail" ${q.avail ? 'checked' : ''}>Available only</label></div>
+      <div class="qb-list" id="qbSess">${qbSessions(m)}</div>`
+    : `<div class="cbx-search qb-search">${ico('search')}<input type="text" id="qbq" value="${esc(q.q || '')}" placeholder="Search member by name, ID, phone or card\u2026" autocomplete="off"></div><div class="qb-members" id="qbList">${qbMembers()}</div>`;
+  const foot = `<div class="qb-foot"><span class="muted sm">${q.count ? `<b>${q.count}</b> booking${q.count > 1 ? 's' : ''} made` : 'Bookings are confirmed instantly.'}</span><button type="button" class="btn ${q.count ? 'primary' : ''}" data-act="close">${q.count ? 'Done' : 'Close'}</button></div>`;
+  return shell('Quick booking', m ? 'Pick a session \u2014 tap Book to confirm.' : 'Find the member you want to book (active members only).', `<div class="qb">${steps}${body}${foot}</div>`);
+}
+function mBook(sid) {
+  const s = session(sid);
+  return shell(`Book: ${s.title}`, `${s.booked.length} / ${s.cap} booked${s.type === 'Court' ? ' · Gold Family & Platinum only' : ''}`, `<form class="f" data-form="book" data-id="${sid}"><label>Member<select name="member">${memOpts(x => status(x) === 'ACTIVE' && !s.booked.includes(x.id), '')}</select></label><p class="hint">Only ACTIVE members can be booked.</p><p class="err" data-err></p><div class="row-actions"><button class="btn primary" type="submit">Confirm booking</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>`);
+}
+function mRoster(sid) {
+  const s = session(sid), n = s.booked.length, a = Object.values(s.att);
+  return shell(s.title, `${show(s.date)} · ${s.time} · ${esc(s.loc)} · Coach ${esc(s.coach)}`, `
+    <div style="display:flex;justify-content:space-between" class="sm"><b>${n} / ${s.cap} booked</b>${n >= s.cap ? badge('FULL') : `<span class="muted">${s.cap - n} spots left</span>`}</div>
+    <div class="bar ${n >= s.cap ? 'full' : ''}" style="margin:6px 0 10px"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div>
+    <div class="row-actions sm">${badge('PRESENT', 'PRESENT ' + a.filter(x => x === 'present').length)}${badge('NOSHOW', 'NO-SHOW ' + a.filter(x => x === 'noshow').length)}</div>
+    <div class="list" style="margin-top:6px">${s.booked.map(mid => { const m = member(mid), at = s.att[mid];
+      return `<div><span class="who">${avatar(m)}<span><b>${esc(m.name)}</b><br><span class="muted sm">${esc(main(m).tier)} ${m.inside ? '· ' + 'INSIDE' : ''}</span></span></span><span class="row-actions">${at ? badge(at === 'present' ? 'PRESENT' : 'NOSHOW', at === 'present' ? 'PRESENT' : 'NO-SHOW') : ''}
+      ${gate('attendance.mark', `<button class="btn small" data-act="attend" data-id="${s.id}|${mid}|present">Present</button>`)}${gate('attendance.mark', `<button class="btn small danger" data-act="attend" data-id="${s.id}|${mid}|noshow">No-show</button>`)}
+      ${can('booking.create') ? `<button class="icon-btn" data-act="unbook" data-id="${s.id}|${mid}" aria-label="Remove booking for ${esc(m.name)}">${ico('trash')}</button>` : ''}</span></div>`; }).join('') || '<div class="muted">Nobody booked yet.</div>'}</div>`);
+}
+function dPlan(name) {
+  const t = name ? tier(name) : { name: '', monthly: 40, yearly: 400, freezeMax: 14, maxDeps: 0, courts: false, perks: [], ent: { gym: { mode: 'unlimited' }, pool: { mode: 'none' }, courts: { mode: 'none' }, classes: { mode: 'unlimited' } } }, isNew = !name, title = isNew ? 'New plan' : 'Edit ' + t.name;
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <header class="dl-head"><div><h2>${esc(title)}</h2><p class="muted sm">${isNew ? 'Add a membership plan \u2014 it appears in checkout and promo eligibility straight away.' : 'Pricing, freeze limit, family quota and access.'}</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="plan" data-id="${esc(name || '')}" autocomplete="off"><div class="dl-body f dsecs">
+      <section class="dsec"><h4>Details</h4>
+        <label>Plan name *<input type="text" name="nm" value="${esc(t.name)}" maxlength="24" placeholder="e.g. Student, Corporate" ${isNew ? '' : 'readonly'}>${isNew ? '' : '<span class="hint">The name can\u2019t be changed after the plan is created.</span>'}</label></section>
+      <section class="dsec"><h4>Branch</h4><label>Available at<select name="branch">${branchOpts(t.branch || '', 'All branches')}</select><span class="hint">The plan is offered at this branch only. "All branches" offers it everywhere.</span></label></section>
+      <section class="dsec"><h4>Pricing</h4>
+        <div class="pk-g2"><label>Monthly ($)<input type="number" name="monthly" min="1" step="0.01" value="${t.monthly}"></label><label>Yearly ($)<input type="number" name="yearly" min="1" step="0.01" value="${t.yearly}"></label></div>
+        <span class="hint">Yearly should not exceed 12\u00d7 the monthly price.</span></section>
+      <section class="dsec"><h4>Limits &amp; access</h4>
+        <div class="pk-g2"><label>Max freeze (days)<input type="number" name="freezeMax" min="1" value="${t.freezeMax}"></label><label>Max dependents<input type="number" name="maxDeps" min="0" value="${t.maxDeps}"></label></div>
+        </section>
+      <section class="dsec"><h4>Access entitlements</h4><div class="ent-rows">${FAC.map(f => { const e = entOf(t, f.k), lm = e.mode === 'limited'; return `<div class="ent-row v2"><b>${esc(f.label)}</b><select name="mode_${f.k}" aria-label="${esc(f.n)} access" style="grid-column:1/-1">${opts(MODES, e.mode)}</select><input type="number" name="lim_${f.k}" min="1" step="1" value="${e.limit || ''}" placeholder="Limit" ${lm ? '' : 'disabled'} aria-label="${esc(f.n)} limit"><select name="per_${f.k}" ${lm ? '' : 'disabled'} aria-label="${esc(f.n)} period"><option value="week" ${e.per === 'week' ? 'selected' : ''}>per week</option><option value="month" ${e.per !== 'week' ? 'selected' : ''}>per month</option></select><input type="text" name="note_${f.k}" value="${esc(e.note)}" placeholder="Label (optional)" maxlength="40" aria-label="${esc(f.n)} label"></div>`; }).join('')}</div><span class="hint">Enforced at the self-service card gate. Add-on and Optional need the member to have the add-on (member profile, Access). Family seats and freeze days are set under Limits.</span></section>
+      <p class="err" data-err></p></div>
+    <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('plan.manage', `<button class="btn primary" type="submit">${isNew ? 'Create plan' : 'Save plan'}</button>`)}</span></footer></form></aside>`;
+}
+function mDelPromo(id) {
+  const p = S.promos.find(x => x.id === id); if (!p) return '';
+  return alertDlg({ title: 'Delete promo code?', text: 'It can no longer be applied at checkout. Past receipts keep the code for the record. This can\u2019t be undone.', target: `<div class="who"><span class="av">${ico('tag')}</span><div><div class="b"><span class="pcode">${esc(p.code)}</span></div><div class="muted sm">${esc(p.name)}</div></div></div>`, act: 'promoDel', id: p.id, confirm: `${ico('trash')}Delete promo code` });
+}
+function mDelPlan(name) {
+  const t = tier(name); if (!t) return '';
+  return alertDlg({ title: 'Delete plan?', text: 'It disappears from checkout. This can\u2019t be undone.', target: adWho(`<span class="av">${ico('card')}</span>`, t.name, money(t.monthly) + '/mo \u00b7 ' + money(t.yearly) + '/yr'), act: 'planDel', id: t.name, confirm: `${ico('trash')}Delete plan` });
+}
+function mLogout() { const r = RBAC.ROLES[S.role]; return alertDlg({ tone: 'warn', icon: 'logout', title: 'Log out?', text: 'You will be signed out of this session and need to sign in again.', target: adWho(`<span class="av">${userAvatar(S.role)}</span>`, r.user, esc(tr(r.label))), act: 'logout', confirm: `${ico('logout')}Log out` }); }
+function mReset() { return alertDlg({ tone: 'warn', icon: 'alert', title: 'Reset all demo data?', text: 'Members, receipts, bookings and settings return to the original sample data. Your role and preferences are kept.', act: 'resetGo', confirm: 'Reset demo data' }); }
+function dPromo(id) {
+  const p = id ? S.promos.find(x => x.id === id) : { name: '', code: '', plans: [], term: 'any', type: 'percent', value: 10, start: TODAY, end: addDays(TODAY, 30), active: true, used: 0, limit: null };
+  const seg = (name, cur, items, act) => `<div class="seg2" role="group" data-seg="${name}">${items.map(([v, l]) => `<button type="button" class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-act="${act}" data-id="${v}">${l}</button>`).join('')}</div>`;
+  const chip = (key, label, on, cls) => `<button type="button" class="chipx ${cls || ''} ${on ? 'on' : ''}" role="checkbox" aria-checked="${on}" data-act="prPlan" data-id="${esc(key)}">${on ? ico('tick') : ''}${esc(label)}</button>`;
+  const chips = chip('__all', 'All plans', !p.plans.length, 'all') + S.tiers.map(t => chip(t.name, t.name, p.plans.includes(t.name))).join('');
+  const title = id ? 'Edit promo code' : 'Create promo code';
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${title}">
+    <header class="dl-head"><div><h2>${title}</h2><p class="muted sm">Discounts apply to the plan price at checkout. Front Desk sees the code once it is live.</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="promo" data-id="${id || ''}" autocomplete="off"><div class="dl-body f dsecs">
+      <section class="dsec"><h4>Details</h4>
+        <label>Code *<input type="text" name="code" value="${esc(p.code)}" maxlength="20" placeholder="e.g. SPRING20" style="text-transform:uppercase" ${id ? 'readonly' : ''}></label>
+        <label>Description<input type="text" name="name" value="${esc(p.name)}" placeholder="e.g. New Year \u2014 Gold yearly"></label></section>
+      <section class="dsec"><h4>Discount</h4>
+        <div class="pkf"><span>Type</span>${seg('type', p.type, [['percent', 'Percent %'], ['amount', 'Amount $']], 'prType')}<input type="hidden" name="type" value="${p.type}"></div>
+        <label><span id="prValLbl">${p.type === 'percent' ? 'Discount (%)' : 'Discount ($)'}</span><input type="number" name="value" min="0" step="0.01" value="${p.value}"></label></section>
+      <section class="dsec"><h4>Validity</h4>
+        <div class="pk-g2"><label>Valid from<input type="date" name="start" value="${p.start}"></label><label>Valid until<input type="date" name="end" value="${p.end}"></label></div></section>
+      <section class="dsec"><h4>Eligibility & limits</h4>
+        <div class="pkf"><span>Eligible plans</span><div class="chips" id="prChips">${chips}</div><span class="hint" id="prChipHint">${S.tiers.length} plan${S.tiers.length === 1 ? '' : 's'} in the system \u00b7 pick one or more, or keep All plans.</span></div>
+        <label>Usage limit<input type="number" name="limit" min="1" step="1" value="${p.limit == null ? '' : p.limit}" placeholder="Unlimited"><span class="hint">${id ? (p.used || 0) + ' used so far \u00b7 leave empty for unlimited' : 'Leave empty for unlimited'}</span></label></section>
+      <div class="sr-row"><div><b>Active</b><div class="muted sm">Inactive codes can\u2019t be applied at checkout.</div></div><label class="sw2"><input type="checkbox" name="active" role="switch" data-act="prActive" ${p.active !== false ? 'checked' : ''} aria-label="Active"><i></i><span id="prActLbl" class="sw-t">${p.active !== false ? 'Active' : 'Inactive'}</span></label></div>
+      <p class="err" data-err></p></div>
+    <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('promo.manage', `<button class="btn primary" type="submit">${id ? 'Save promo code' : 'Create promo code'}</button>`)}</span></footer></form></aside>`;
+}
+
+/* ---------- render ---------- */
+const TABS_FN = { users: tabUsers, dashboard: tabDashboard, onboarding: tabOnboarding, card: tabCard, members: tabMembers, bookings: tabClasses, receipts: tabReceipts, memreport: tabMemReport, plans: tabPlans };
+function render() {
+  if (!RBAC.tabAllowed(S.role, ui.tab)) ui.tab = RBAC.firstTab(S.role);
+  renderNav(); renderTop();
+  if (ui.profile && !(ui.tab === 'members' && member(ui.profile))) ui.profile = null;
+  $('#page').innerHTML = ui.settingsPage ? pSettings() : ui.profile ? pProfile(ui.profile) : TABS_FN[ui.tab]();
+  const m = ui.modal;
+  $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPromo: () => mDelPromo(m.id), club: mClub, room: () => mRoom(m.id), delClub: () => mDelClub(m.id) }[m.type])() : '';
+  const dw = ui.drawer, dkey = dw ? dw.type + ':' + (dw.id || '') : null, droot = $('#drawerRoot'), dbody = droot.querySelector('.dl-body'), dscroll = dbody ? dbody.scrollTop : 0;
+  droot.classList.toggle('still', !!dkey && dkey === ui.dkey); ui.dkey = dkey;
+  droot.innerHTML = dw ? (dw.type === 'manage' ? dManage(dw.id) : dw.type === 'class' ? dClass() : dw.type === 'plan' ? dPlan(dw.id) : dw.type === 'branch' ? dBranch(dw.id) : dw.type === 'promo' ? dPromo(dw.id) : dUser(dw.id)) : '';
+  if (dw && droot.classList.contains('still')) { const nb = droot.querySelector('.dl-body'); if (nb) nb.scrollTop = dscroll; }
+  if (dw && ui.dfocus) { ui.dfocus = false; const f = $('#drawerRoot input'); if (f) f.focus(); }
+  renderAuth(); applyCollapsed(); memSync();
+  if (ui.renewFocus) { ui.renewFocus = false; const q = $('#renewQ'); if (q) { q.focus(); q.setSelectionRange(q.value.length, q.value.length); } }
+  if (m && ui.focus) { ui.focus = false; const f = $('#modalRoot input:not([type=radio]),#modalRoot select,#modalRoot button'); if (f) f.focus(); }
+  document.body.style.overflow = (m || ui.drawer) ? 'hidden' : '';
+  save();
+}
+const openModal = (type, id) => { ui.modal = { type, id }; ui.focus = true; render(); };
+const err = (f, msg) => { const e = f.querySelector('[data-err]'); if (e) e.textContent = msg; return false; };
+const closeNav = () => { $('#side').classList.remove('open'); $('#navScrim').hidden = true; };
+
+function setRole(r) {
+  const prev = ui.tab; S.role = r; ui.modal = null; ui.drawer = null; ui.notifOpen = false; ui.profileOpen = false; ui.sub = null;
+  if (!RBAC.tabAllowed(r, prev)) {
+    ui.tab = RBAC.firstTab(r);
+    toast(`${RBAC.TABS.find(t => t.id === prev).label} is restricted for ${RBAC.ROLES[r].label} — redirected to ${RBAC.TABS.find(t => t.id === ui.tab).label}.`, 'info');
+  } else toast(`Now viewing as ${RBAC.ROLES[r].label}.`, 'info');
+  render(); const ab = $('.avatar-btn'); if (ab) ab.focus();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', ev => {
+  if (ui.notifOpen && !ev.target.closest('.notif')) { ui.notifOpen = false; renderBell(); }
+  if (ui.renewOpen && !ev.target.closest('.cbx')) { ui.renewOpen = false; render(); }
+  if (ui.profileOpen && !ev.target.closest('.profile-wrap')) { ui.profileOpen = false; ui.sub = null; renderTop(); }
+  if (ui.pgs && !ev.target.closest('.pg-rows')) Object.keys(ui.pgs).forEach(k => { if (ui.pgs[k].menu) { ui.pgs[k].menu = false; pgRefresh(k); } });
+  if (ui.cmenu && !ev.target.closest('.pg-rows')) { ui.cmenu = false; const cb = $('#cbody'); if (cb) cb.innerHTML = classBody(); }
+  const tipEl = ev.target.closest('.tip[data-tip]');
+  if (tipEl && !ev.target.closest('[data-act="locked"]')) { toast(tipEl.dataset.tip, 'info'); return; }
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act, id = el.dataset.id;
+  switch (a) {
+    case 'tab': ui.tab = id; ui.settingsPage = false; ui.profile = null; ui.rosterId = null; ui.attId = null; ui.modal = null; closeNav(); render(); window.scrollTo(0, 0); break;
+    case 'locked': toast(RBAC.needTab(id) + ' to open this tab.', 'info'); break;
+    case 'pwToggle': { const i = el.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; break; }
+    case 'userNew': if (can('user.manage')) { ui.drawer = { id: '' }; ui.dfocus = true; render(); } break;
+    case 'userEdit': if (can('user.manage')) { ui.drawer = { id }; ui.dfocus = true; render(); } break;
+    case 'closeDrawer': ui.drawer = null; render(); break;
+    case 'accDel': { if (!can('member.edit')) return; const [mid, fac] = id.split('|'), m = member(mid); if (!m) return; m.access = (m.access || []).filter(x => x !== fac); audit('Members', 'Access removed', m.name + ' \u00b7 ' + m.id + ' \u00b7 ' + fac, null, ['-access: ' + fac]); toast(fac + ' access removed.', 'info'); render(); break; }
+    case 'door': ui.door = id; ui.kiosk = null; render(); break;
+    case 'goAccess': ui.tab = 'members'; ui.mtab = 'access'; render(); window.scrollTo(0, 0); break;
+    case 'memDelAsk': if (!can('member.delete')) return toast(RBAC.needAction('member.delete'), 'err'); if (member(id)) openModal('delMember', id); break;
+    case 'memDel': {
+      if (!can('member.delete')) return; const m = member(id); if (!m) { ui.modal = null; render(); return; }
+      const gone = [m.id, ...deps(m.id).map(k => k.id)];
+      S.members = S.members.filter(x => !gone.includes(x.id)); S.freezes = S.freezes.filter(f => !gone.includes(f.memberId));
+      S.sessions.forEach(x => { x.booked = x.booked.filter(b => !gone.includes(b)); gone.forEach(g => delete x.att[g]); }); purgeMembers(gone);
+      audit('Members', 'Member deleted', m.name + ' \u00b7 ' + m.id + (gone.length > 1 ? ' \u00b7 +' + (gone.length - 1) + ' dependent' + (gone.length > 2 ? 's' : '') : ''), null, ['-member: ' + m.name + ' (' + m.id + ')']);
+      toast(m.name + ' deleted.', 'info'); ui.modal = null; render(); break;
+    }
+    case 'userDelAsk': { const u = S.users.find(x => x.id === id); if (!can('user.manage')) return toast(RBAC.needAction('user.manage'), 'err'); if (userSelf(u)) return toast('You cannot delete your own account.', 'err'); openModal('delUser', id); break; }
+    case 'userDel': {
+      if (!can('user.manage')) return; const u = S.users.find(x => x.id === id);
+      if (userSelf(u)) return toast('You cannot delete your own account.', 'err');
+      if (u.role === 'admin' && u.status === 'ACTIVE' && adminsActive().length <= 1) { const e = $('#modalRoot [data-err]'); if (e) e.textContent = 'At least one active Admin must remain.'; return; }
+      S.users = S.users.filter(x => x.id !== id); ui.modal = null; ui.drawer = null; notify('user', 'User deleted', u.name + ' (' + RBAC.ROLES[u.role].label + ')'); render(); break;
+    }
+    case 'toggleSide': if (isDesktop()) { prefs.collapsed = !prefs.collapsed; savePrefs(); applyCollapsed(); renderTop(); } else { $('#side').classList.toggle('open'); $('#navScrim').hidden = !$('#side').classList.contains('open'); } break;
+    case 'openNav': $('#side').classList.add('open'); $('#navScrim').hidden = false; break;
+    case 'closeNav': closeNav(); break;
+    case 'close': ui.modal = null; render(); break;
+    case 'toggleNotif': ui.notifOpen = !ui.notifOpen; ui.notifShown = 5; ui.profileOpen = false; renderTop(); break;
+    case 'toggleProfile': ui.sub = null; ui.profileOpen = !ui.profileOpen; ui.notifOpen = false; renderTop(); if (ui.profileOpen) { const mi = $('.menu .menu-item'); if (mi) mi.focus(); } break;
+    case 'settings': ui.profileOpen = false; ui.sub = null; ui.settingsPage = true; ui.profile = null; ui.rosterId = null; ui.attId = null; ui.modal = null; ui.drawer = null; closeNav(); render(); window.scrollTo(0, 0); break;
+    case 'stab': ui.stab = id; render(); break;
+    case 'nfTog': { prefs.notify = prefs.notify || { toast: true, off: {} }; prefs.notify.off = prefs.notify.off || {}; if (id === '*') prefs.notify.toast = el.checked; else { if (el.checked) delete prefs.notify.off[id]; else prefs.notify.off[id] = true; } savePrefs(); if (id === '*') render(); break; }
+    case 'sideTog': prefs.collapsed = el.checked; savePrefs(); applyCollapsed(); renderTop(); break;
+    case 'settingsBack': ui.settingsPage = false; render(); window.scrollTo(0, 0); break;
+    case 'subToggle': ui.sub = ui.sub === id ? null : id; renderTop(); { const f = $(ui.sub ? '.submenu .menu-item[aria-checked="true"], .submenu .menu-item' : '.menu-sub-wrap .menu-item[aria-expanded]'); if (f) f.focus(); } break;
+    case 'setLang': prefs.lang = id; ui.sub = null; savePrefs(); applyTheme(); render(); break;
+    case 'setAccent': prefs.accent = id; savePrefs(); applyTheme(); render(); break;
+    case 'stTheme': prefs.theme = id; savePrefs(); applyTheme(); render(); break;
+    case 'setTheme': prefs.theme = id; ui.sub = null; savePrefs(); applyTheme(); renderTop(); break;
+    case 'obPhotoDel': ui.ob.photo = null; render(); break;
+    case 'photoDel': delete prefs.photos[S.role]; savePrefs(); render(); break;
+    case 'renewToggle': ui.renewOpen = !ui.renewOpen; ui.renewQ = ''; ui.renewIdx = 0; ui.renewFocus = ui.renewOpen; render(); if (!ui.renewOpen) { const b = $('.cbx-btn'); if (b) b.focus(); } break;
+    case 'renewPick': { const m = member(id); if (!m) break; const ob = ui.ob; ob.member = id; ob.plan = m.tier; ob.term = m.term; ob.deps = ob.deps.slice(0, tier(ob.plan).maxDeps); ui.obErr = []; ui.renewOpen = false; render(); const b = $('.cbx-btn'); if (b) b.focus(); break; }
+    case 'quickBook': if (can('booking.create')) { ui.qb = { q: '', mid: id && member(id) ? id : '' }; openModal('quick'); const q = $('#qbq'); if (q) q.focus(); } break;
+    case 'qbPick': ui.qb.mid = id; render(); break;
+    case 'qbType': ui.qb.type = id; render(); break;
+    case 'qbChange': ui.qb.mid = ''; ui.qb.q = ''; render(); { const q = $('#qbq'); if (q) q.focus(); } break;
+    case 'qbBook': {
+      if (!can('booking.create')) return; const x = session(id), m = ui.qb && member(ui.qb.mid); if (!x || !m) break;
+      const r = qbReason(x, m); if (r) return toast(`${m.name}: ${r.toLowerCase()} for ${x.title}.`, 'err');
+      x.booked.push(m.id); ui.qb.count = (ui.qb.count || 0) + 1; toast(`${m.name} booked into ${x.title} (${x.booked.length}/${x.cap}).`); render(); break;
+    }
+    case 'cardSide': ui.cardSide = id; render(); break;
+    case 'printInv': printArea('invoice'); break;
+    case 'printCards': printArea('cardsArea'); break;
+    case 'logoutAsk': ui.profileOpen = false; ui.sub = null; openModal('logout'); break;
+    case 'logout': S.me = ''; save(); ui.drawer = null; ui.signedOut = true; ui.sub = null; ui.profileOpen = ui.notifOpen = false; ui.modal = null; closeNav(); render(); break;
+    case 'qlogin': { const u = S.users.find(x => x.id === id); if (u && u.status === 'ACTIVE') signInAs(u); break; }
+    case 'readAll': visibleNotifs().forEach(n => { n.read = true; }); save(); renderBell(); break;
+    case 'notifMore': { const l = $('.notif-list'), top = l ? l.scrollTop : 0; ui.notifShown = (ui.notifShown || 5) + 5; renderBell(); const l2 = $('.notif-list'); if (l2) l2.scrollTop = top; break; }
+    case 'readOne': { const n = S.notifs.find(x => x.id === id); if (n) n.read = true; save(); renderBell(); break; }
+    case 'liveTog': ui.live = el.checked; toast(ui.live ? 'Live demo feed on.' : 'Live demo feed off.', 'info'); break;
+    case 'reset': openModal('resetAsk', ''); break;
+    case 'resetGo': { localStorage.removeItem(STORAGE_KEY); const role = S.role, me = S.me; S = seedState(); seedClassLogs(); RBAC.apply(RBAC.DEFAULTS); ui.perm = null; S.role = role; S.me = me; fixUsers(); ui.kiosk = null; ui.modal = null; ui.ob = freshOb(); ui.done = null; render(); toast('Demo data reset.', 'info'); } break;
+    case 'member': openModal('member', id); break;
+    case 'memManage': if (member(id)) { ui.modal = null; ui.drawer = { type: 'manage', id: main(member(id)).id === id ? id : id }; ui.mgTab = 'ov'; ui.mgPanel = null; render(); } break;
+    case 'mgTab': ui.mgTab = id; ui.mgPanel = null; ui.mgConfirm = ''; render(); break;
+    case 'mgPanel': ui.mgPanel = ui.mgPanel === id ? null : id; render(); break;
+    case 'mgReinstate': { if (!can('member.override')) return toast(RBAC.needAction('member.override'), 'err'); const m = member(ui.drawer && ui.drawer.id); if (!m) return; const e = main(m); e.suspended = false; e.suspendReason = ''; notify('alert', 'Account reinstated', `${e.name} (${e.id}) is active again`); render(); break; }
+    case 'mgRefund': case 'mgVoid': { const pk = a === 'mgRefund' ? 'receipt.refund' : 'receipts.all'; if (!can(pk)) return toast(RBAC.needAction(pk), 'err'); const r = S.receipts.find(x => x.id === id); if (!r || (r.status && r.status !== 'PAID')) return; const key = a + id; if (ui.mgConfirm !== key) { ui.mgConfirm = key; render(); return; } ui.mgConfirm = ''; const note = rollbackMembership(r); r.status = a === 'mgRefund' ? 'REFUNDED' : 'VOID'; const mm = member(r.memberId); notify('payment', a === 'mgRefund' ? 'Payment refunded' : 'Invoice voided', `${r.id} \u00b7 ${mm ? mm.name : r.memberId} \u00b7 ${money(r.total)}${note ? ' \u00b7 ' + note : ''}`, r.branch, r.memberId); render(); break; }
+    case 'memProfile': if (member(id)) { ui.drawer = null; ui.modal = null; ui.tab = 'members'; ui.profile = id; render(); window.scrollTo(0, 0); } break;
+    case 'mgFull': { const i = ui.drawer && ui.drawer.id; ui.drawer = null; if (member(i)) { ui.tab = 'members'; ui.profile = i; ui.modal = null; render(); window.scrollTo(0, 0); } else render(); break; }
+    case 'pfBack': ui.profile = null; render(); window.scrollTo(0, 0); break;
+    case 'receipt': openModal('receipt', id); break;
+    case 'cwk': ui.cpage = 1; ui.cwk = +id === 0 ? mondayOf(TODAY) : addDays(cwk(), 7 * +id); render(); break;
+    case 'cchip': ui.cchip = id; ui.cpage = 1; render(); break;
+    case 'cview': ui.cview = id; ui.cpage = 1; ui.cmenu = false; render(); break;
+    case 'cMenu': ui.cmenu = !ui.cmenu; $('#cbody').innerHTML = classBody(); break;
+    case 'cPer': ui.cper = +id; ui.cpage = 1; ui.cmenu = false; $('#cbody').innerHTML = classBody(); break;
+    case 'cPg': { const per = ui.cper || 10, count = Math.max(1, Math.ceil(classList().length / per)); ui.cpage = id === 'first' ? 1 : id === 'prev' ? Math.max(1, (ui.cpage || 1) - 1) : id === 'next' ? Math.min(count, (ui.cpage || 1) + 1) : count; $('#cbody').innerHTML = classBody(); const t = $('#cbody'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); break; }
+    case 'classNew': if (can('class.manage')) { ui.modal = null; ui.cf = blankClass(); ui.drawer = { type: 'class' }; ui.dfocus = true; render(); } break;
+    case 'cfType': ui.cf.type = id; if (id === 'Court') { const ok = S.tiers.filter(t => t.courts).map(t => t.name); ui.cf.plans = ui.cf.plans.filter(p => ok.includes(p)); if (!ui.cf.plans.length) ui.cf.plans = ok; ui.cf.cap = '4'; } rerenderDrawer(); break;
+    case 'cfPlan': { const p = ui.cf.plans, i = p.indexOf(id); if (i >= 0) p.splice(i, 1); else p.push(id); rerenderDrawer(); break; }
+    case 'cfDay': { const d = ui.cf.days, i = d.indexOf(+id); if (i >= 0) d.splice(i, 1); else d.push(+id); rerenderDrawer(); break; }
+    case 'cfRecur': ui.cf.recur = !ui.cf.recur; ui.cf.endDate = ui.cf.recur ? addDays(ui.cf.date, 27) : ui.cf.date; rerenderDrawer(); break;
+    case 'subAsk': if (can('class.manage')) { ui.subCoach = ''; ui.subQ = ''; ui.subAvail = false; ui.modal = { type: 'sub', id }; render(); } break;
+    case 'subPick': ui.subCoach = id; render(); break;
+    case 'subGo': { if (!can('class.manage')) return; const s = session(id), nc = ui.subCoach; if (!s || !nc) return; const old = s.coach; if (!s.subFor) s.subFor = old; s.coach = nc; audit('Classes', 'Coach substituted', s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + ' \u00b7 ' + old + ' to ' + nc, null, ['-coach: ' + old, '+coach: ' + nc]); S.notifs.unshift({ id: 'N' + (S.seq.notif++), type: 'class', title: 'Substitute coach assigned', body: s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + '\u2013' + sEnd(s) + ' \u00b7 ' + s.loc + ' \u00b7 Coach ' + nc + ' \u00b7 Replaces ' + old, branch: roomBranch(s.loc), mid: '', coach: nc, from: old, t: new Date().toISOString(), read: false }); S.notifs = S.notifs.slice(0, 60); toast(nc + ' now teaches ' + s.title + '.'); ui.modal = null; render(); break; }
+    case 'cancelAsk': if (can('class.manage')) { ui.cancelReason = ''; ui.modal = { type: 'cancelClass', id }; render(); } break;
+    case 'cancelGo': { if (!can('class.manage')) return; const s = session(id); if (!s) return; const why = (ui.cancelReason || '').trim(); const voided = s.booked.slice(), nb = voided.length; s.cancelled = true; s.cancelReason = why; s.voided = voided; s.booked = []; s.waitlist = 0; s.att = {}; audit('Classes', 'Class cancelled', s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + (why ? ' \u00b7 ' + why : '') + ' \u00b7 ' + nb + ' booking' + (nb === 1 ? '' : 's') + ' cancelled', null, ['-status: scheduled', '+status: cancelled', '-bookings: ' + nb]); S.notifs.unshift({ id: 'N' + (S.seq.notif++), type: 'class', title: 'Class cancelled', body: s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + ' \u00b7 Coach ' + s.coach + (why ? ' \u00b7 ' + why : '') + ' \u00b7 ' + nb + ' booking' + (nb === 1 ? '' : 's') + ' cancelled', branch: roomBranch(s.loc), mid: '', coach: s.coach, t: new Date().toISOString(), read: false }); S.notifs = S.notifs.slice(0, 60); toast(s.title + ' cancelled.', 'info'); ui.modal = null; render(); break; }
+    case 'book': { const s = session(id); if (s.cancelled) return toast(`${s.title} is cancelled.`, 'err'); if (s.booked.length >= s.cap) return toast(`${s.title} is full (${s.cap}/${s.cap}).`, 'err'); if (can('booking.create')) openModal('book', id); break; }
+    case 'roster': if (can('roster.view')) { ui.modal = null; ui.attId = null; ui.rosterId = id; ui.rq = ''; ui.rsort = null; ui.rkEdit = null; pgReset('roster'); pgState('roster').menu = false; if (RBAC.tabAllowed(S.role, 'bookings')) ui.tab = 'bookings'; render(); window.scrollTo(0, 0); } break;
+    case 'attList': if (can('roster.view')) { ui.modal = null; ui.rosterId = null; ui.attId = id; ui.atq = ''; if (RBAC.tabAllowed(S.role, 'bookings')) ui.tab = 'bookings'; render(); window.scrollTo(0, 0); } break;
+    case 'attendCell': { if (!can('attendance.mark')) return toast(RBAC.needAction('attendance.mark'), 'err'); const [sid, mid] = id.split('|'), x = session(sid); if (!x || x.cancelled || x.date > TODAY || !x.booked.includes(mid)) return; const v = x.att[mid]; if (!v) x.att[mid] = 'present'; else if (v === 'present') x.att[mid] = 'noshow'; else delete x.att[mid]; save(); attRefresh(); break; }
+    case 'rosterBack': ui.rosterId = null; ui.attId = null; render(); window.scrollTo(0, 0); break;
+    case 'ptab': ui.ptab = id; render(); break;
+    case 'mtab': if (id === 'requests' && !can('freeze.approve')) break; ui.mtab = id; render(); break;
+    
+    case 'memSample': if (can('member.import')) memSampleXlsx(); break;
+    case 'memSel': { const sel = memSel(); sel[id] = !sel[id]; if (!sel[id]) delete sel[id]; memRefresh(); break; }
+    case 'memSelAll': { const sel = memSel(), pg = pgSlice('members', memList()).list, all = pg.length && pg.every(m => sel[m.id]); pg.forEach(m => { if (all) delete sel[m.id]; else sel[m.id] = true; }); memRefresh(); break; }
+    case 'rsort': { const cur = ui.rsort || { k: 'n', dir: 1 }; ui.rsort = { k: id, dir: cur.k === id ? -cur.dir : 1 }; pgReset('roster'); rosRefresh(); break; }
+    case 'rkEdit': { if (!can('attendance.mark')) return; ui.rkEdit = id; rosRefresh(); const inp = $('#rkIn'); if (inp) { inp.focus(); inp.select(); } break; }
+    case 'msort': { const cur = ui.msort || { k: 'name', dir: 1 }; ui.msort = { k: id, dir: cur.k === id ? -cur.dir : 1 }; pgReset('members'); memRefresh(); break; }
+    case 'memDelSelAsk': if (!can('member.delete')) return toast(RBAC.needAction('member.delete'), 'err'); if (memSelN()) openModal('delMembers', ''); break;
+    case 'memDelSel': { if (!can('member.delete')) return; const sel = memSel(), ids = S.members.filter(x => sel[x.id]).map(x => x.id); if (!ids.length) { ui.modal = null; render(); return; } const gone = [...new Set(ids.concat(...ids.map(i => deps(i).map(k => k.id))))], names = S.members.filter(x => ids.includes(x.id)).map(x => x.name); S.members = S.members.filter(x => !gone.includes(x.id)); S.freezes = S.freezes.filter(f => !gone.includes(f.memberId)); S.sessions.forEach(x => { x.booked = x.booked.filter(b => !gone.includes(b)); gone.forEach(g => delete x.att[g]); }); purgeMembers(gone); ui.msel = {}; audit('Members', ids.length + ' members deleted', names.slice(0, 4).join(', ') + (names.length > 4 ? ' +' + (names.length - 4) : '') + (gone.length > ids.length ? ' \u00b7 +' + (gone.length - ids.length) + ' dependents' : ''), null, ids.map(i => '-member: ' + i)); toast(ids.length + ' member' + (ids.length === 1 ? '' : 's') + ' deleted.', 'info'); ui.modal = null; render(); break; }
+    case 'per': ui.rng = id; if (id === 'custom' && !ui.pfrom) { ui.pfrom = addDays(TODAY, -6); ui.pto = TODAY; } render(); break;
+    case 'utab': ui.utab = id; render(); break;
+    case 'asort': { const cur = ui.asort || { k: 'at', dir: -1 }; ui.asort = { k: id, dir: cur.k === id ? -cur.dir : (id === 'at' ? -1 : 1) }; pgReset('audit'); pgRefresh('audit'); break; }
+    case 'pgMenu': { const k = el.dataset.k, st = pgState(k); st.menu = !st.menu; pgRefresh(k); break; }
+    case 'pgPer': { const k = el.dataset.k, st = pgState(k); st.per = +id; st.page = 1; st.menu = false; pgRefresh(k); break; }
+    case 'pgGo': { const k = el.dataset.k, p = pgSlice(k, pgList(k)), st = p.st; st.page = id === 'first' ? 1 : id === 'prev' ? Math.max(1, st.page - 1) : id === 'next' ? Math.min(p.count, st.page + 1) : p.count; pgRefresh(k); break; }
+    case 'auditCsv': { const q = v => '"' + String(v).replace(/"/g, '""') + '"', rows = [['When', 'Actor', 'Role', 'Category', 'Action', 'Details'], ...auditList().map(e => [e.at, e.actor, e.role, e.cat, e.title, e.body])];
+      try { const url = URL.createObjectURL(new Blob([rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' })), a2 = document.createElement('a'); a2.href = url; a2.download = 'audit-log.csv'; document.body.appendChild(a2); a2.click(); a2.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); toast('Exported ' + (rows.length - 1) + ' events.'); } catch (e) { toast('Export is not available in this browser.', 'err'); } break; }
+    case 'pt': { if (!can('user.manage')) return toast(RBAC.needAction('user.manage'), 'err'); const [role, key] = id.split('|'), [kind, pid] = key.split(':'), d = permDraft(); if (!d[role]) return;
+      if (kind === 'tab' && RBAC.LOCKED_TABS.includes(pid)) return; const list = kind === 'tab' ? d[role].tabs : d[role].actions, i = list.indexOf(pid); if (i >= 0) list.splice(i, 1); else list.push(pid); render(); { const kb = document.querySelector('input[data-act="pt"][data-id="' + id + '"]'); if (kb && ev.detail === 0) kb.focus(); } break; }
+    case 'permSave': { if (!can('user.manage') || !permDirty()) return; const before = RBAC.snapshot(), d = ui.perm; RBAC.apply(d); S.perms = RBAC.snapshot();
+      let n = 0; RBAC.EDITABLE.forEach(r => { const a = new Set([...before[r].tabs.map(x => 't' + x), ...before[r].actions]), b = new Set([...S.perms[r].tabs.map(x => 't' + x), ...S.perms[r].actions]); n += [...a].filter(x => !b.has(x)).length + [...b].filter(x => !a.has(x)).length; });
+      notify('user', 'Permissions updated', n + ' change' + (n === 1 ? '' : 's') + ' applied to Front Desk / Coach'); ui.perm = null; toast('Permissions saved and applied.'); render(); break; }
+    case 'permDiscard': ui.perm = null; render(); break;
+    case 'permDefaults': if (can('user.manage')) { ui.perm = RBAC.clone(RBAC.DEFAULTS); render(); } break;
+    case 'brTog': ui.brCol = Object.assign({}, ui.brCol, { [id]: !(ui.brCol || {})[id] }); render(); break;
+    case 'clubEdit': if (can('club.manage')) openModal('club', ''); break;
+    case 'brNew': if (can('club.manage')) { ui.modal = null; ui.drawer = { type: 'branch', id: '' }; ui.dfocus = true; render(); } break;
+    case 'brEdit': if (can('club.manage')) { ui.modal = null; ui.drawer = { type: 'branch', id }; ui.dfocus = true; render(); } break;
+    case 'brDelAsk': { const b = S.branches.find(x => x.id === id); if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); if (!b || b.primary || S.branches.length <= 1) return toast(b && b.primary ? 'The primary branch can\u2019t be deleted. Set another branch as primary first.' : 'At least one branch is required.', 'err'); { const u = branchUse(id); if (u) return toast(u, 'err'); } openModal('delClub', 'b:' + id); break; }
+    case 'brPrimary': { if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); const b = S.branches.find(x => x.id === id); if (!b || b.primary) return; setPrimary(b); toast(b.name + ' is now the primary branch.'); render(); break; }
+    case 'brDel': { if (!can('club.manage')) return; const b = S.branches.find(x => x.id === id); if (!b || b.primary) { ui.modal = null; render(); return; } { const u = branchUse(id); if (u) { ui.modal = null; render(); return toast(u, 'err'); } } S.branches = S.branches.filter(x => x.id !== id); notify('user', 'Branch deleted', b.name); ui.modal = null; render(); break; }
+    case 'rmNew': if (can('club.manage')) openModal('room', id + '|'); break;
+    case 'rmEdit': if (can('club.manage')) openModal('room', id); break;
+    case 'rmDelAsk': if (!can('club.manage')) { toast(RBAC.needAction('club.manage'), 'err'); break; } { const [bq, rq] = id.split('|'), rm = ((S.branches.find(x => x.id === bq) || { rooms: [] }).rooms.find(x => x.id === rq)) || null, u = rm ? roomUse(rm.name) : ''; if (u) { toast(u, 'err'); break; } } openModal('delClub', 'r:' + id); break;
+    case 'rmDel': { if (!can('club.manage')) return; const [bid, rid] = id.split('|'), b = S.branches.find(x => x.id === bid); if (b) { const r = b.rooms.find(x => x.id === rid); { const u = r ? roomUse(r.name) : ''; if (u) { ui.modal = null; render(); return toast(u, 'err'); } } b.rooms = b.rooms.filter(x => x.id !== rid); if (r) notify('user', 'Room deleted', r.name + ' \u00b7 ' + b.name); } ui.modal = null; render(); break; }
+    case 'rmTog': { if (!can('club.manage')) return; const [bid, rid] = id.split('|'), r = (S.branches.find(x => x.id === bid) || { rooms: [] }).rooms.find(x => x.id === rid); if (r) { r.state = r.state === 'maintenance' ? 'active' : 'maintenance'; audit('Club', r.state === 'maintenance' ? 'Room set to Maintenance' : 'Room set to Active', r.name, null, ['-state: ' + (r.state === 'maintenance' ? 'active' : 'maintenance'), '+state: ' + r.state]); toast(r.name + ' set to ' + (r.state === 'maintenance' ? 'Maintenance.' : 'Active.')); render(); } break; }
+    case 'planNew': if (can('plan.manage')) { ui.modal = null; ui.drawer = { type: 'plan', id: '' }; ui.dfocus = true; render(); } break;
+    case 'planEdit': if (can('plan.manage')) { ui.modal = null; ui.drawer = { type: 'plan', id }; ui.dfocus = true; render(); } break;
+    case 'planDelAsk': { if (!can('plan.manage')) return toast(RBAC.needAction('plan.manage'), 'err'); if (planUse(id) || planPromos(id) || S.tiers.length <= 1) return toast('This plan is in use and cannot be deleted.', 'err'); openModal('delPlan', id); break; }
+    case 'planDel': { if (!can('plan.manage')) return; const t = tier(id); if (!t || planUse(id) || planPromos(id) || S.tiers.length <= 1) { ui.modal = null; render(); return toast('This plan is in use and cannot be deleted.', 'err'); }
+      S.tiers = S.tiers.filter(x => x.name !== id); notify('plan', 'Plan deleted', id); ui.modal = null; render(); break; }
+    case 'prType': case 'prTerm': { const g = el.closest('[data-seg]'), nm = g.dataset.seg; g.querySelectorAll('button').forEach(b => { const on = b === el; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); g.parentElement.querySelector('input[name=' + nm + ']').value = id;
+      if (a === 'prType') { const l = $('#prValLbl'); if (l) l.textContent = id === 'percent' ? 'Discount (%)' : 'Discount ($)'; } break; }
+    case 'prPlan': { const box = $('#prChips'), set = (b, on) => { b.classList.toggle('on', on); b.setAttribute('aria-checked', on); b.innerHTML = (on ? ico('tick') : '') + esc(b.dataset.id === '__all' ? 'All plans' : b.dataset.id); };
+      const all = box.querySelector('[data-id="__all"]'), plans = [...box.querySelectorAll('.chipx:not(.all)')];
+      if (id === '__all') { plans.forEach(b => set(b, false)); set(all, true); }
+      else { set(el, !el.classList.contains('on')); set(all, !plans.some(b => b.classList.contains('on'))); } break; }
+    case 'prActive': { const l = $('#prActLbl'); if (l) l.textContent = el.checked ? 'Active' : 'Inactive'; break; }
+    case 'promoDelAsk': if (can('promo.manage')) openModal('delPromo', id); else toast(RBAC.needAction('promo.manage'), 'err'); break;
+    case 'promoDel': { if (!can('promo.manage')) return; const p = S.promos.find(x => x.id === id); if (p) { S.promos = S.promos.filter(x => x.id !== id); notify('promo', 'Promo deleted: ' + p.code, p.name); toast(p.code + ' deleted.', 'info'); } ui.modal = null; render(); break; }
+    case 'promoNew': if (can('promo.manage')) { ui.modal = null; ui.drawer = { type: 'promo', id: '' }; ui.dfocus = true; render(); } break;
+    case 'promoEdit': if (can('promo.manage')) { ui.modal = null; ui.drawer = { type: 'promo', id }; ui.dfocus = true; render(); } break;
+    case 'promoTog': { if (!can('promo.manage')) return; const p = S.promos.find(x => x.id === id); p.active = !p.active; if (p.active) notify('promo', `Promo live: ${p.code}`, `${planLabel(p)} ${promoText(p)} until ${show(p.end)}`); else { audit('Plans & promos', 'Promo turned off', p.code, null, ['-active: true', '+active: false']); toast(`${p.code} turned off.`, 'info'); } render(); break; }
+    case 'obNew': if (can('onboard.create')) { ui.ob = freshOb(); ui.done = null; ui.obErr = []; ui.tab = 'onboarding'; ui.modal = null; render(); } break;
+    case 'renew': if (can('onboard.create')) { const m = member(id); ui.ob = freshOb({ mode: 'renew', member: main(m).id, plan: main(m).tier, term: main(m).term, branch: memBranch(m) }); ui.done = null; ui.obErr = []; ui.tab = 'onboarding'; ui.modal = null; render(); } break;
+    case 'depAdd': { const t = tier(ui.ob.plan); if (ui.ob.deps.length < t.maxDeps) { ui.ob.deps.push({ nm: '', rel: 'Child', dob: '', phone: '', photo: null, entry: null }); render(); } break; }
+    case 'depPhotoDel': if (ui.ob.deps[+id]) { ui.ob.deps[+id].photo = null; render(); } break;
+    case 'depDel': ui.ob.deps.splice(+id, 1); render(); break;
+    case 'checkout': completeCheckout(); break;
+    case 'tap': if (can('card.tap')) { tapCard(id); render(); } break;
+    case 'attend': {
+      if (!can('attendance.mark')) return toast(RBAC.needAction('attendance.mark'), 'err');
+      const [sid, mid, v] = id.split('|'), s = session(sid); s.att[mid] = v;
+      toast(`${member(mid).name}: ${v === 'present' ? 'present' : 'no-show'}.`, v === 'present' ? 'ok' : 'info'); render(); break;
+    }
+    case 'unbook': { const [sid, mid] = id.split('|'), s = session(sid); s.booked = s.booked.filter(x => x !== mid); delete s.att[mid]; toast('Booking removed.', 'info'); render(); break; }
+    case 'removeDep': {
+      if (!can('member.edit')) return;
+      const d = member(id), h = main(d);
+      Object.assign(d, { tier: h.tier, term: h.term, expiry: h.expiry, frozen: h.frozen, frozenUntil: h.frozenUntil, parentId: null, rel: null });
+      toast(`${d.name} unlinked from ${h.name}'s family plan.`); if (ui.profile) ui.profile = h.id; else ui.modal = { type: 'member', id: h.id }; render(); break;
+    }
+    case 'fzApprove': case 'fzReject': {
+      if (!can('freeze.approve')) return toast(RBAC.needAction('freeze.approve'), 'err');
+      const f = S.freezes.find(x => x.id === id), m = member(f.memberId), yes = a === 'fzApprove';
+      f.status = yes ? 'APPROVED' : 'REJECTED'; f[yes ? 'approvedBy' : 'rejectedBy'] = RBAC.ROLES[S.role].user; f[yes ? 'approvedAt' : 'rejectedAt'] = new Date().toISOString();
+      if (yes) { m.frozen = true; m.frozenUntil = addDays(f.start, f.days); m.expiry = addDays(m.expiry, f.days); }
+      notify('freeze', `Freeze ${yes ? 'approved' : 'rejected'}`, `${f.id} · ${m.name}${yes ? ' is now FROZEN' : ''}`); render(); break;
+    }
+    case 'unfreeze': { if (!can('freeze.approve')) return; const m = member(id); m.frozen = false; m.frozenUntil = null; toast(`${m.name} is ACTIVE again.`); render(); break; }
+  }
+});
+['dragenter', 'dragover'].forEach(n => document.addEventListener(n, ev => { const u = ev.target.closest && ev.target.closest('.upl'); if (u) { ev.preventDefault(); u.classList.add('drag'); } }));
+['dragleave', 'dragend'].forEach(n => document.addEventListener(n, ev => { const u = ev.target.closest && ev.target.closest('.upl'); if (u && !u.contains(ev.relatedTarget)) u.classList.remove('drag'); }));
+document.addEventListener('drop', ev => { const u = ev.target.closest && ev.target.closest('.upl'); if (!u) return; ev.preventDefault(); u.classList.remove('drag'); const f = ev.dataTransfer.files[0]; if (u.dataset.upl === 'photoIn') setObPhoto(f); else setProfPhoto(f); });
+document.addEventListener('focusout', ev => { const t = ev.target; if (t.dataset && t.dataset.remark && ui.rkEdit === t.dataset.remark) { const [sid, mid] = t.dataset.remark.split('|'); if (!t.dataset.cancel) saveRemark(sid, mid, t.value); ui.rkEdit = null; rosRefresh(); } });
+document.addEventListener('keydown', ev => {
+  const rt = ev.target; if (rt.dataset && rt.dataset.remark) { if (ev.key === 'Enter') { ev.preventDefault(); rt.blur(); } else if (ev.key === 'Escape') { rt.dataset.cancel = '1'; rt.blur(); } return; }
+  if (ui.renewOpen && ev.target.id === 'renewQ' && ['ArrowDown', 'ArrowUp', 'Enter'].includes(ev.key)) {
+    ev.preventDefault(); const n = renewMatches().length;
+    if (ev.key === 'Enter') { const o = $('#renewList .cbx-opt.act'); if (o) o.click(); return; }
+    ui.renewIdx = n ? (Math.min(ui.renewIdx || 0, n - 1) + (ev.key === 'ArrowDown' ? 1 : -1) + n) % n : 0;
+    $('#renewList').innerHTML = renewOptions(); const a = $('#renewList .cbx-opt.act'); if (a) a.scrollIntoView({ block: 'nearest' }); return;
+  }
+  if (ev.key !== 'Escape') return;
+  if (ui.renewOpen) { ui.renewOpen = false; render(); const b = $('.cbx-btn'); if (b) b.focus(); return; }
+  if (ui.sub) { ui.sub = null; renderTop(); const f = $('.menu-sub-wrap .menu-item'); if (f) f.focus(); return; }
+  if (ui.profileOpen) { ui.profileOpen = false; renderTop(); const ab = $('.avatar-btn'); if (ab) ab.focus(); return; }
+  if (ui.notifOpen) { ui.notifOpen = false; renderBell(); return; }
+  if (ui.modal) { ui.modal = null; render(); return; }
+  if (ui.drawer) { ui.drawer = null; render(); }
+});
+
+document.addEventListener('submit', ev => {
+  const f = ev.target.closest('form[data-form]'); if (!f) return;
+  ev.preventDefault();
+  const k = f.dataset.form, E = f.elements;
+  if (k === 'stProfile') {
+    const u = myUser(); if (!u) return; const em = E.email.value.trim(), ph = E.phone.value.trim();
+    if (em && !/^\S+@\S+\.\S+$/.test(em)) return err(f, 'Enter a valid email address.');
+    if (ph && !/^[0-9 +()-]{6,20}$/.test(ph)) return err(f, 'Enter a valid phone number.');
+    const was = [u.email || '', u.phone || '']; u.email = em; u.phone = ph;
+    audit('Access', 'Profile updated', u.name + ' \u00b7 contact details', null, was[0] !== em || was[1] !== ph ? ['-contact: ' + was.join(' / '), '+contact: ' + em + ' / ' + ph] : undefined);
+    toast('Profile saved.'); render(); return;
+  }
+  if (k === 'stPass') {
+    const u = myUser(); if (!u) return; const cur = E.cur.value, nw = E.nw.value, cf = E.cf.value;
+    if (!cur || !nw || !cf) return err(f, 'Fill in all three password fields.');
+    if (!pwOk(u, cur)) return err(f, 'Current password is incorrect.');
+    if (nw.length < 8) return err(f, 'New password must be at least 8 characters.');
+    if (nw === cur) return err(f, 'New password must be different from the current one.');
+    if (nw !== cf) return err(f, 'The new passwords do not match.');
+    setPw(u, nw); audit('Access', 'Password changed', u.name); f.reset(); err(f, ''); toast('Password updated.'); render(); return;
+  }
+  if (k === 'login') {
+    const un = E.username.value.trim().toLowerCase(), pw = E.password.value;
+    if (!un || !pw) return err(f, 'Enter your username and password.');
+    const u = S.users.find(x => x.uid === un || (x.email || '').toLowerCase() === un);
+    if (!u || !pwOk(u, pw)) return err(f, 'Incorrect username or password.');
+    if (u.status !== 'ACTIVE') return err(f, 'This account is disabled. Please contact an Admin.');
+    prefs.rememberUser = E.remember.checked ? u.uid : ''; savePrefs(); signInAs(u); return;
+  }
+  if (k === 'user') {
+    if (!can('user.manage')) return;
+    const u = f.dataset.id ? S.users.find(x => x.id === f.dataset.id) : null, nm = E.nm.value.trim(), uid = E.uid.value.trim().toLowerCase(), em = E.email.value.trim().toLowerCase(), ph = E.phone.value.trim();
+    const chk = f.querySelector('input[name=role]:checked'), role = u && userSelf(u) ? u.role : (chk ? chk.value : '');
+    const status = u && userSelf(u) ? u.status : (u ? (E.active.checked ? 'ACTIVE' : 'DISABLED') : 'ACTIVE');
+    const p1 = E.pw.value, p2 = E.pw2.value;
+    if (!nm) return err(f, 'Full name is required.');
+    if (!/^[a-z0-9][a-z0-9._-]{2,23}$/.test(uid)) return err(f, 'User ID must be 3\u201324 characters: letters, numbers, dot, dash or underscore.');
+    if (S.users.some(x => x.uid === uid && (!u || x.id !== u.id))) return err(f, 'That User ID is already taken.');
+    if (!em && !ph) return err(f, 'Enter an email address or a phone number.');
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return err(f, 'Enter a valid email address.');
+    if (ph && !/^\+?[0-9 ()-]{8,16}$/.test(ph)) return err(f, 'Enter a valid phone number (8\u201316 digits).');
+    if (em && S.users.some(x => (x.email || '').toLowerCase() === em && (!u || x.id !== u.id))) return err(f, 'That email is already in use.');
+    if (ph && S.users.some(x => x.phone === ph && (!u || x.id !== u.id))) return err(f, 'That phone number is already in use.');
+    if (!u || p1 || p2) {
+      if (p1.length < 8) return err(f, 'Password must be at least 8 characters.');
+      if (!/[A-Za-z]/.test(p1) || !/[0-9]/.test(p1)) return err(f, 'Password needs at least one letter and one number.');
+      if (p1 !== p2) return err(f, 'Passwords do not match.');
+    }
+    if (!role) return err(f, 'Choose a role.');
+    if (u && u.role === 'admin' && (role !== 'admin' || status !== 'ACTIVE') && u.status === 'ACTIVE' && adminsActive().length <= 1) return err(f, 'At least one active Admin must remain.');
+    const bsel = E.branch ? E.branch.value : '';
+    if (bsel && !S.branches.some(b => b.id === bsel)) return err(f, 'Choose a valid branch.');
+    const data = { name: nm, uid, email: em || '\u2014', phone: ph || '\u2014', role, status, branch: bsel };
+    if (u) { Object.assign(u, data); if (p1) { u.pwSet = TODAY; setPw(u, p1); } notify('user', 'User updated', nm + ' \u00b7 ' + RBAC.ROLES[role].label + (p1 ? ' \u00b7 password changed' : '')); }
+    else { const nu = Object.assign({ id: 'U-' + (S.seq.user++), created: TODAY, pwSet: TODAY }, data); setPw(nu, p1); S.users.unshift(nu); notify('user', 'User created', nm + ' \u00b7 ' + RBAC.ROLES[role].label); }
+    ui.drawer = null; render(); return;
+  }
+  if (k === 'tap') { if (!can('card.tap')) return; tapCard(E.code.value); render(); return; }
+  if (k === 'edit') { if (!can('member.edit')) return; const m = member(f.dataset.id); if (!E.nm.value.trim()) return err(f, 'Name is required.'); const ct = parseContact(E.contact.value); if (!ct) return err(f, 'Enter a valid email or Telegram username (@username).'); const idn = E.idNo.value.trim(); if (idn && !ID_RE.test(idn)) return err(f, 'ID number should be 4\u201320 letters, digits, spaces or dashes.'); const oldPh = m.phone; m.name = E.nm.value.trim(); m.phone = E.phone.value.trim(); m.email = ct.email; m.telegram = ct.telegram; m.idNo = idn; audit('Members', 'Member updated', m.name + ' \u00b7 ' + m.id, null, oldPh !== m.phone ? ['-phone: ' + oldPh, '+phone: ' + m.phone] : undefined); toast('Member updated.'); render(); return; }
+  if (k === 'addDep') {
+    if (!can('member.edit')) return;
+    const h = member(f.dataset.id), t = tier(h.tier), nm = E.nm.value.trim();
+    if (deps(h.id).length >= t.maxDeps) return err(f, `${t.name} allows ${t.maxDeps} dependents.`);
+    if (!nm) return err(f, 'Enter the dependent\u2019s name.');
+    const d = { id: 'M-' + (S.seq.member++), name: nm, phone: '—', tier: h.tier, term: h.term, card: 'RSC-' + (S.seq.card++), expiry: h.expiry, frozen: false, frozenUntil: null, joined: TODAY, parentId: h.id, rel: E.rel.value, photo: null, inside: false, lastIn: null };
+    S.members.push(d); toast(`${nm} added (${deps(h.id).length}/${t.maxDeps}) — card ${d.card} issued.`); render(); return;
+  }
+  if (k === 'extend' || k === 'suspend') {
+    if (!can('member.override')) return err(f, RBAC.needAction('member.override'));
+    const m = member(f.dataset.id), e = main(m), reason = E.reason.value.trim();
+    if (k === 'extend') { const d = E.date.value; if (!d) return err(f, 'Choose the new expiry date.'); if (!reason) return err(f, 'Please add a reason.'); const old = e.expiry; e.expiry = d; deps(e.id).forEach(x => { x.expiry = d; }); ui.mgPanel = null; notify('alert', 'Expiry date changed', `${e.name} (${e.id}): ${show(old)} \u2192 ${show(d)} \u00b7 ${reason}`); }
+    else { if (!reason) return err(f, 'Please add a reason.'); e.suspended = true; e.suspendReason = reason; e.inside = false; ui.mgPanel = null; notify('alert', 'Account suspended', `${e.name} (${e.id}) \u00b7 ${reason}`); }
+    render(); return;
+  }
+  if (k === 'freeze') {
+    const m = member(f.dataset.id), t = tier(m.tier), days = +E.days.value, start = E.start.value, reason = E.reason.value.trim();
+    if (!can('freeze.request') && !can('freeze.approve')) return;
+    if (!(days >= 1)) return err(f, 'Enter the number of days.');
+    if (days > t.freezeMax) { S.visits.push({ id: 'V' + (S.seq.visit++), memberId: m.id, type: 'DENIED', t: new Date().toISOString(), door: 'Freeze request', reason: 'QUOTA_EXCEEDED', note: days + ' of ' + t.freezeMax + ' days' }); return err(f, `${t.name} allows at most ${t.freezeMax} days (${days} requested).`); }
+    if (!start || start < TODAY) return err(f, 'Start date cannot be in the past.');
+    if (!reason) return err(f, 'Please add a reason.');
+    if (can('freeze.approve')) { m.frozen = true; m.frozenUntil = addDays(start, days); m.expiry = addDays(m.expiry, days); notify('freeze', 'Member frozen', `${m.name} until ${show(m.frozenUntil)}`); render(); return; }
+    if (S.freezes.some(x => x.memberId === m.id && x.status === 'PENDING')) return err(f, 'A request is already pending for this member.');
+    const q = { id: 'FR-' + (S.seq.freeze++), memberId: m.id, days, start, reason, by: RBAC.ROLES[S.role].user, status: 'PENDING', at: new Date().toISOString() };
+    S.freezes.push(q); notify('freeze', 'Freeze requested', `${q.id} · ${m.name} · ${days} days — awaiting Admin`, memBranch(m), m.id); ui.modal = null; render(); return;
+  }
+  if (k === 'book') {
+    if (!can('booking.create')) return;
+    const s = session(f.dataset.id), m = member(E.member.value);
+    if (!m) return err(f, 'No eligible member.');
+    if (s.booked.length >= s.cap) return err(f, `Session is full (${s.cap}/${s.cap}). Booking blocked.`);
+    if (s.cancelled) return err(f, 'This session is cancelled.');
+    if (s.plans && s.plans.length && !s.plans.includes(main(m).tier)) return err(f, `${main(m).tier} is not eligible for ${s.title}.`);
+    if (s.type === 'Court' && !hasAccess(m, 'Tennis Courts')) return err(f, `${m.name} doesn\u2019t have court access (${main(m).tier} plan). Add it from the member profile.`);
+    s.booked.push(m.id); toast(`${m.name} booked into ${s.title} (${s.booked.length}/${s.cap}).`); ui.modal = null; render(); return;
+  }
+  if (k === 'class') {
+    if (!can('class.manage')) return;
+    const c = ui.cf, occ = classOcc(c);
+    if (!c.title.trim()) return err(f, 'Enter a class name.');
+    if (!classBranches().some(b => b.id === c.branch)) return err(f, 'Choose a valid branch.');
+    if (!c.coach || !branchCoaches(c.branch).includes(c.coach)) return err(f, 'Pick an active coach for ' + branchName(c.branch) + '.');
+    if (!classRooms(c.branch).includes(c.room)) return err(f, 'Pick a room in ' + branchName(c.branch) + '.');
+    if (!c.date) return err(f, 'Pick a date.');
+    if (!(toMin(c.end) > toMin(c.start))) return err(f, 'End time must be after the start time.');
+    if (!(+c.cap > 0)) return err(f, 'Enter a capacity of at least 1.');
+    if (roomMax(c.room) && +c.cap > roomMax(c.room)) return err(f, c.room + ' holds up to ' + roomMax(c.room) + ' people. Lower the capacity or pick another room.');
+    if (c.recur && c.endDate < c.date) return err(f, 'End date must be on or after the start date.');
+    if (c.recur && occ.length > 120) return err(f, 'That range creates too many sessions. Shorten it.');
+    if (!c.plans.length) return err(f, 'Pick at least one eligible plan.');
+    if (c.recur && !c.days.length) return err(f, 'Pick the days to repeat on.');
+    if (!occ.length) return err(f, 'No dates match the repeat days.');
+    if (classConf(c, occ).length) return err(f, 'Resolve the scheduling conflict first.');
+    const mins = toMin(c.end) - toMin(c.start), title = c.title.trim(); c.type = /court/i.test(c.room) ? 'Court' : 'Class';
+    const srId = occ.length > 1 ? 'SR-' + S.seq.session : ''; occ.forEach(d => S.sessions.push({ id: 'S' + (S.seq.session++), series: srId || undefined, title, type: c.type, time: c.start, loc: c.room, coach: c.coach, cap: +c.cap, booked: [], att: {}, date: d, minutes: mins, cancelled: false, waitlist: 0, plans: c.plans.slice() }));
+    audit('Classes', 'Class created', title + ' \u00b7 ' + c.coach + ' \u00b7 ' + show(occ[0]) + ' ' + c.start + '\u2013' + c.end + ' \u00b7 ' + c.room + (occ.length > 1 ? ' \u00b7 ' + occ.length + ' sessions' : ''));
+    S.notifs.unshift({ id: 'N' + (S.seq.notif++), type: 'class', title: 'New class scheduled', body: title + ' \u00b7 ' + c.coach + ' \u00b7 ' + show(occ[0]) + ' ' + c.start, branch: c.branch || roomBranch(c.room), mid: '', coach: c.coach, t: new Date().toISOString(), read: false }); S.notifs = S.notifs.slice(0, 60);
+    toast(title + ' created' + (occ.length > 1 ? ' (' + occ.length + ' sessions).' : '.'));
+    ui.cwk = mondayOf(occ[0]); ui.drawer = null; ui.cf = null; render(); return;
+  }
+  if (k === 'override') {
+    if (!can('access.override')) return; const kk = ui.kiosk; if (!kk || kk.res !== 'DENIED') return;
+    const m = kk.m, why = E.why.value, note = E.note.value.trim(); if (!note) return err(f, 'Add a short note for the audit trail.');
+    const now = new Date().toISOString(), r = RBAC.ROLES[S.role];
+    S.overrides.unshift({ id: 'O' + (S.seq.override++), at: now, memberId: m.id, door: kk.door, denied: kk.st, staff: r.user, role: S.role, why, note });
+    S.visits.push({ id: 'V' + (S.seq.visit++), memberId: m.id, type: 'IN', t: now, door: kk.door, ovr: true, note: 'Override: ' + why }); classIn(m, now);
+    if (kk.door === 'Main entrance') { m.inside = true; m.lastIn = now; }
+    audit('Access', 'Access override', m.name + ' \u00b7 ' + kk.door + ' \u00b7 ' + REASON[kk.st] + ' \u00b7 ' + why, null, ['-decision: DENIED (' + kk.st + ')', '+decision: ADMITTED by ' + r.user]);
+    toast(m.name + ' admitted by staff override.', 'info'); ui.kiosk = { res: 'IN', m, t: now, door: kk.door, ovr: true }; render(); return;
+  }
+  if (k === 'addAcc') {
+    if (!can('member.edit')) return; const m = member(f.dataset.id), fac = E.fac.value; if (!m || !fac) return;
+    m.access = [...new Set([...(m.access || []), fac])]; audit('Members', 'Access added', m.name + ' \u00b7 ' + m.id + ' \u00b7 ' + fac, null, ['+access: ' + fac]); toast(fac + ' access added for ' + m.name + '.'); render(); return;
+  }
+  if (k === 'club') {
+    if (!can('club.manage')) return;
+    const nm = E.nm.value.trim(), em = E.email.value.trim();
+    if (!nm) return err(f, 'Club name is required.');
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return err(f, 'Enter a valid email address.');
+    Object.assign(S.club, { name: nm, tagline: E.tag.value.trim(), city: E.city.value.trim(), phone: E.phone.value.trim(), email: em });
+    notify('user', 'Club details updated', nm); ui.modal = null; render(); return;
+  }
+  if (k === 'branch') {
+    if (!can('club.manage')) return;
+    const b = f.dataset.id ? S.branches.find(x => x.id === f.dataset.id) : null, nm = E.nm.value.trim(), ad = E.address.value.trim();
+    if (!nm) return err(f, 'Branch name is required.');
+    if (S.branches.some(x => x.name.toLowerCase() === nm.toLowerCase() && (!b || x.id !== b.id))) return err(f, 'A branch with that name already exists.');
+    if (!ad) return err(f, 'City / address is required.');
+    if (!(E.wd0.value && E.wd1.value && E.we0.value && E.we1.value)) return err(f, 'Enter opening and closing times.');
+    if (E.wd1.value <= E.wd0.value || E.we1.value <= E.we0.value) return err(f, 'Closing time must be after opening time.');
+    const data = { name: nm, address: ad, phone: E.phone.value.trim(), wd: [E.wd0.value, E.wd1.value], we: [E.we0.value, E.we1.value], khqr: E.khqr.value.trim(), open: E.open.checked };
+    const wantPrimary = !!(E.primary && E.primary.checked && !(b && b.primary));
+    if (b) { Object.assign(b, data); audit('Club', 'Branch details updated', nm); if (wantPrimary) setPrimary(b); toast(nm + (wantPrimary ? ' saved and set as primary.' : ' saved.')); } else { const nb = Object.assign({ id: 'B-' + (S.seq.branch++), primary: false, rooms: [] }, data); S.branches.push(nb); notify('user', 'Branch added', nm); if (wantPrimary) setPrimary(nb); toast(nm + (wantPrimary ? ' added as the primary branch.' : ' added.')); }
+    ui.modal = null; ui.drawer = null; render(); return;
+  }
+  if (k === 'room') {
+    if (!can('club.manage')) return;
+    const [bid, rid] = f.dataset.id.split('|'), b = S.branches.find(x => x.id === bid), r = rid ? b.rooms.find(x => x.id === rid) : null, nm = E.nm.value.trim(), unl = !!(E.unl && E.unl.checked), mx = unl ? null : +E.max.value;
+    if (!nm) return err(f, 'Room name is required.');
+    if (b.rooms.some(x => x.name.toLowerCase() === nm.toLowerCase() && (!r || x.id !== r.id))) return err(f, 'That room already exists in this branch.');
+    if (!unl && !(Number.isInteger(mx) && mx >= 1)) return err(f, 'Max capacity must be a whole number of at least 1, or turn on Unlimited.');
+    if (r) Object.assign(r, { name: nm, type: E.type.value, max: mx }); else b.rooms.push({ id: 'R-' + (S.seq.room++), name: nm, type: E.type.value, max: mx, state: 'active' });
+    audit('Club', r ? 'Room updated' : 'Room added', nm + ' \u00b7 ' + b.name); toast(nm + (r ? ' saved.' : ' added.')); ui.modal = null; render(); return;
+  }
+  if (k === 'plan') {
+    if (!can('plan.manage')) return;
+    const isNew = !f.dataset.id, t = isNew ? null : tier(f.dataset.id), mo = +E.monthly.value, yr = +E.yearly.value, nm = E.nm.value.trim();
+    if (isNew) {
+      if (nm.length < 2) return err(f, 'Plan name must be at least 2 characters.');
+      if (S.tiers.some(x => x.name.toLowerCase() === nm.toLowerCase())) return err(f, 'A plan with that name already exists.');
+    }
+    if (!(mo > 0 && yr > 0)) return err(f, 'Prices must be greater than zero.');
+    if (yr > mo * 12) return err(f, 'Yearly price should not exceed 12\u00d7 monthly.');
+    if (!(+E.freezeMax.value >= 1)) return err(f, 'Max freeze must be at least 1 day.');
+    if (!(+E.maxDeps.value >= 0)) return err(f, 'Max dependents cannot be negative.');
+    const ent = {}; for (const fc of FAC) { const mode = E['mode_' + fc.k].value, lim = Math.floor(+E['lim_' + fc.k].value), note = E['note_' + fc.k].value.trim(); if (mode === 'limited' && !(lim >= 1)) return err(f, `Enter a limit for ${fc.n}.`); ent[fc.k] = Object.assign({ mode }, mode === 'limited' ? { limit: lim, per: E['per_' + fc.k].value } : {}, note ? { note } : {}); }
+    const pb = E.branch ? E.branch.value : ''; if (pb && !S.branches.some(b => b.id === pb)) return err(f, 'Choose a valid branch.');
+    if (pb && !isNew) { const other = S.members.filter(x => !x.parentId && x.tier === t.name && (x.branch || primaryBranch().id) !== pb).length; if (other) return err(f, other + ' member' + (other === 1 ? '' : 's') + ' in other branches still use this plan. Move them first or keep it available at all branches.'); }
+    const data = { branch: pb, monthly: mo, yearly: yr, freezeMax: +E.freezeMax.value, maxDeps: Math.floor(+E.maxDeps.value), ent, courts: !['none', 'addon'].includes(ent.courts.mode) };
+    if (isNew) { S.tiers.push(Object.assign({ name: nm }, data)); notify('plan', 'Plan created', nm + ' \u00b7 ' + money(mo) + '/mo'); toast(nm + ' plan created.'); }
+    else { const was = t.monthly != null ? t.monthly : t.price; Object.assign(t, data); audit('Plans & promos', 'Plan updated', t.name + ' \u00b7 ' + money(mo) + ' / month', null, was != null && was !== mo ? ['-price: ' + money(was) + ' / month', '+price: ' + money(mo) + ' / month'] : undefined); toast(t.name + ' plan saved.'); }
+    ui.modal = null; ui.drawer = null; render(); return;
+  }
+  if (k === 'promo') {
+    if (!can('promo.manage')) return;
+    const v = +E.value.value, code = E.code.value.trim().toUpperCase(), name = E.name.value.trim();
+    if (!name || !code) return err(f, 'Name and code are required.');
+    if (!(v > 0)) return err(f, 'Discount value must be greater than zero.');
+    if (E.type.value === 'percent' && v > 100) return err(f, 'Percent cannot exceed 100.');
+    if (!E.start.value || !E.end.value || E.end.value < E.start.value) return err(f, 'End date must be on or after the start date.');
+    if (S.promos.some(p => p.code === code && p.id !== f.dataset.id)) return err(f, 'That promo code already exists.');
+    const lim = E.limit.value.trim() === '' ? null : +E.limit.value;
+    if (lim != null && !(Number.isInteger(lim) && lim >= 1)) return err(f, 'Usage limit must be a whole number of at least 1.');
+    const plans = [...f.querySelectorAll('#prChips .chipx.on:not(.all)')].map(b => b.dataset.id);
+    const data = { name, code, plans, term: 'any', type: E.type.value, value: v, start: E.start.value, end: E.end.value, limit: lim, active: E.active.checked };
+    if (f.dataset.id) Object.assign(S.promos.find(p => p.id === f.dataset.id), data);
+    else S.promos.push(Object.assign({ id: 'PR-' + (S.seq.promo++), used: 0 }, data));
+    notify('promo', f.dataset.id ? `Promo updated: ${code}` : `Promo live: ${code}`, `${planLabel(data)} ${promoText(data)} until ${show(data.end)}`);
+    ui.modal = null; ui.drawer = null; render();
+  }
+});
+
+/* onboarding inputs: text fields update state + summary only (no re-render, keeps focus) */
+const LIVE_FIELDS = new Set(['name', 'phone', 'contact', 'idNo', 'custom', 'reason', 'tendered']);
+function obInput(ev) {
+  const t = ev.target, ob = ui.ob;
+  if (t.dataset.dep) { const [i, key] = t.dataset.dep.split(':'); ob.deps[+i][key] = t.type === 'checkbox' ? t.checked : t.value; const s = $('#obSummary'); if (s) s.innerHTML = summaryHtml(); return true; }
+  const f = t.dataset.ob; if (!f) return false;
+  ob[f] = t.value;
+  if (LIVE_FIELDS.has(f)) { ui.obErr = []; const s = $('#obSummary'); if (s) s.innerHTML = summaryHtml(); return ev.type === 'input'; }
+  return false;
+}
+document.addEventListener('input', ev => {
+  if (ev.target.id === 'sbq') { ui.subQ = ev.target.value; const s = ui.modal && ui.modal.type === 'sub' ? session(ui.modal.id) : null; if (s && $('#sbList')) $('#sbList').innerHTML = subRows(s); return; }
+  if (ev.target.id === 'qbs') { ui.qb.sq = ev.target.value; const m = member(ui.qb.mid); if (m) $('#qbSess').innerHTML = qbSessions(m); return; }
+  if (ev.target.id === 'qbq') { ui.qb.q = ev.target.value; $('#qbList').innerHTML = qbMembers(); return; }
+  if (ev.target.id === 'renewQ') { ui.renewQ = ev.target.value; ui.renewIdx = 0; $('#renewList').innerHTML = renewOptions(); return; }
+  if (ev.target.id === 'aq') { ui.aq = ev.target.value; pgReset('audit'); pgRefresh('audit'); return; }
+  if (ev.target.id === 'fq') { ui.fq = ev.target.value; pgReset('freeze'); pgRefresh('freeze'); return; }
+  if (ev.target.id === 'xq') { ui.xq = ev.target.value; pgReset('access'); pgRefresh('access'); return; }
+  if (ev.target.id === 'cq') { ui.cq = ev.target.value; ui.cpage = 1; $('#cbody').innerHTML = classBody(); const cc = $('#cchips'); if (cc) cc.innerHTML = chipBar(); return; }
+  if (ev.target.id === 'cancelReason') { ui.cancelReason = ev.target.value; return; }
+  if (ev.target.dataset.cf && ui.cf) { ui.cf[ev.target.dataset.cf] = ev.target.value; return; }
+  if (ev.target.id === 'pq') { ui.pq = ev.target.value; pgReset('promos'); pgRefresh('promos'); return; }
+  if (ev.target.id === 'uq') { ui.uq = ev.target.value; pgReset('users'); pgRefresh('users'); return; }
+  if (ev.target.id === 'atq') { ui.atq = ev.target.value; attRefresh(); return; }
+  if (ev.target.id === 'rq') { ui.rq = ev.target.value; pgReset('roster'); rosRefresh(); return; }
+  if (ev.target.id === 'mq') { ui.q = ev.target.value; pgReset('members'); memRefresh(); return; }
+  obInput(ev);
+  if (ev.target.name === 'days' && ev.target.closest('form[data-calc="freeze"]')) ev.target.dispatchEvent(new Event('change', { bubbles: true }));
+});
+document.addEventListener('change', ev => {
+  const t = ev.target;
+  if (t.name === 'unl' && t.closest('form[data-form=room]')) { const mi = t.closest('form').querySelector('input[name=max]'); mi.disabled = t.checked; if (t.checked) mi.value = ''; return; }
+  if (t.id === 'roleSel') { setRole(t.value); return; }
+  if (t.id === 'pfrom' || t.id === 'pto') { if (t.value) { ui[t.id] = t.value; render(); } return; }
+  if (t.id === 'xev' || t.id === 'xrs') { ui[t.id] = t.value; pgReset('access'); pgRefresh('access'); return; }
+  if (t.name && t.name.startsWith('mode_') && t.closest('.ent-row')) { const row = t.closest('.ent-row'), on = t.value === 'limited', li = row.querySelector('input[type=number]'); li.disabled = !on; row.querySelector('select[name^=per_]').disabled = !on; if (on && !li.value) li.value = 2; return; }
+  if (t.id === 'ccoach' || t.id === 'cstatus' || t.id === 'ctype') { ui[t.id] = t.value; ui.cpage = 1; $('#cbody').innerHTML = classBody(); return; }
+  if (t.id === 'cdone') { ui.cdone = t.checked; ui.cpage = 1; render(); return; }
+  if (t.dataset.cf && ui.cf) { const k = t.dataset.cf; ui.cf[k] = t.value; if (k === 'date' && (!ui.cf.recur || !ui.cf.endDate || ui.cf.endDate < t.value)) ui.cf.endDate = ui.cf.recur ? addDays(t.value, 27) : t.value; if (k === 'branch') { const rs = classRooms(t.value), cs = branchCoaches(t.value); ui.cf.room = rs[0] || ''; if (!cs.includes(ui.cf.coach)) ui.cf.coach = cs[0] || ''; ui.cf.plans = ui.cf.plans.filter(p => { const tt = tier(p); return tt && tierAt(tt, t.value); }); if (!ui.cf.plans.length) ui.cf.plans = S.tiers.filter(tt => tierAt(tt, t.value)).map(tt => tt.name); rerenderDrawer(); return; }
+    if (['coach', 'room', 'date', 'endDate', 'start', 'end', 'cap'].includes(k)) rerenderDrawer(); return; }
+  if (t.id === 'acat' || t.id === 'arole') { ui[t.id] = t.value; pgReset('audit'); pgRefresh('audit'); return; }
+  if (t.id === 'urole') { ui.urole = t.value; pgReset('users'); pgRefresh('users'); return; }
+  if (t.dataset.accentCustom !== undefined) { prefs.customAccent = t.value; prefs.accent = 'custom'; savePrefs(); applyTheme(); render(); return; }
+  if (t.dataset.pref) { prefs[t.dataset.pref] = t.value; savePrefs(); applyTheme(); render(); return; }
+  if (t.id === 'sbAvail') { ui.subAvail = t.checked; render(); return; }
+  if (t.id === 'qbAvail') { ui.qb.avail = t.checked; render(); return; }
+  if (t.id === 'profPhoto') { setProfPhoto(t.files[0]); return; }
+  if (t.id === 'memImp') { const f = t.files[0]; t.value = ''; if (can('member.import')) memImportFile(f); return; }
+  if (t.id === 'photoIn') { setObPhoto(t.files[0]); return; }
+  if (t.dataset.dph !== undefined) { const i = +t.dataset.dph; readPhoto(t.files[0], 128, d => { if (ui.ob.deps[i]) { ui.ob.deps[i].photo = d; render(); } }); return; }
+  if (t.dataset.dep) { const key = t.dataset.dep.split(':')[1]; if (['rel', 'dob', 'entry'].includes(key)) { ui.obErr = []; render(); } return; }
+  if (t.dataset.ob) {
+    if (LIVE_FIELDS.has(t.dataset.ob)) return;
+    const f = t.dataset.ob, ob = ui.ob; ob[f] = t.value; ui.obErr = [];
+    if (f === 'branch') { const av = S.tiers.filter(x => tierAt(x, ob.branch)); if (av.length && !av.some(x => x.name === ob.plan)) ob.plan = av[0].name; }
+    if (f === 'plan' || f === 'term' || f === 'mode' || f === 'branch') {
+      const tt = tier(ob.plan); ob.deps = ob.deps.slice(0, tt.maxDeps);
+      if (ob.promo && !applicablePromos(ob.plan, ob.term).some(p => p.id === ob.promo)) ob.promo = '';
+      if (f === 'mode') { ob.member = ''; ui.renewOpen = false; }
+    }
+    if (f === 'member' && t.value) { const m = member(t.value); ob.plan = m.tier; ob.term = m.term; ob.branch = memBranch(m); }
+    render(); return;
+  }
+  const f = t.closest('form[data-calc="freeze"]');
+  if (f) { const m = member(f.dataset.id), tt = tier(m.tier), d = +f.elements.days.value; $('#frzHint').textContent = d > tt.freezeMax ? `${d} days exceeds the ${tt.name} limit of ${tt.freezeMax} days.` : `${d} days — within the ${tt.name} limit of ${tt.freezeMax} days.`; }
+});
+
+/* live demo feed: a random ACTIVE member taps their card every ~28s */
+setInterval(() => {
+  if (!ui.live || document.hidden) return;
+  const pool = MEMS().filter(m => m.card && status(m) === 'ACTIVE'); if (!pool.length) return;
+  tapCard(pool[Math.floor(Math.random() * pool.length)].card);
+  if (!ui.modal && (ui.tab === 'card' || ui.tab === 'dashboard')) render(); else { renderBell(); save(); }
+}, 28000);
+
+render();
+})();

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#005EB8">
+  <title>Riverside Sports Club — Membership Management System</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+Khmer:wght@400;500;600&family=Roboto+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <div class="app">
+    <aside class="side" id="side" aria-label="Main navigation"></aside>
+    <div class="scrim nav-scrim" id="navScrim" data-act="closeNav" hidden></div>
+    <div class="main">
+      <header class="top" id="top"></header>
+      <div id="roleBar"></div>
+      <main class="page" id="page" tabindex="-1"></main>
+    </div>
+  </div>
+  <div id="authRoot"></div>
+  <div id="drawerRoot"></div>
+  <div id="modalRoot"></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="js/permissions.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/i18n.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
