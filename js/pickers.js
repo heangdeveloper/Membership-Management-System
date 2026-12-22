@@ -1,0 +1,190 @@
+/* Custom dropdowns: replaces the browser's native <select> list and <input type="date"> calendar
+   with styled popovers. The native controls stay in the DOM (value, events, validation all unchanged),
+   so every form in the app keeps working and survives re-renders. Opt out with data-native. */
+(function () {
+  'use strict';
+  var pop = null, ctx = null;
+  var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
+  var CHEV = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  var TICK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  function arrow(d) { return '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; }
+  var L = arrow('M15 18l-6-6 6-6'), R = arrow('M9 18l6-6-6-6'), LL = arrow('M18 17l-5-5 5-5M11 17l-5-5 5-5'), RR = arrow('M6 17l5-5-5-5M13 17l5-5-5-5');
+
+  function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function pad(n) { return String(n).padStart(2, '0'); }
+  function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function parse(s) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  function addDays(d, n) { var x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; }
+  function reveal(el) { if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); }
+  function tr(s) { return s; } /* the global I18N observer translates text added to the page */
+
+  function close(refocus) {
+    if (!pop) return;
+    var el = ctx && ctx.el;
+    pop.remove(); pop = null; ctx = null;
+    if (refocus && el && document.contains(el)) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
+  }
+
+  function place(anchor, width) {
+    var r = anchor.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+    pop.style.minWidth = Math.max(width || 0, r.width) + 'px';
+    pop.style.left = '0px'; pop.style.top = '0px';
+    var pr = pop.getBoundingClientRect(), gap = 4;
+    var left = Math.min(Math.max(8, r.left), Math.max(8, vw - pr.width - 8));
+    var below = vh - r.bottom - gap - 8, above = r.top - gap - 8;
+    var top;
+    if (pr.height <= below || below >= above) { top = r.bottom + gap; pop.style.maxHeight = Math.max(120, below) + 'px'; }
+    else { var h = Math.min(pr.height, above); top = r.top - gap - h; pop.style.maxHeight = Math.max(120, above) + 'px'; }
+    pop.style.left = left + 'px'; pop.style.top = Math.max(8, top) + 'px';
+  }
+
+  function mount(html, cls) {
+    close();
+    pop = document.createElement('div');
+    pop.className = 'pk-pop ' + cls;
+    pop.innerHTML = html;
+    document.body.appendChild(pop);
+    pop.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
+    pop.addEventListener('click', function (e) { e.stopPropagation(); });
+    return pop;
+  }
+
+  /* ---------- select ---------- */
+  function openSelect(sel) {
+    var items = [];
+    function walk(node, group) {
+      Array.prototype.forEach.call(node.children, function (c) {
+        if (c.tagName === 'OPTGROUP') { items.push({ group: c.label }); walk(c, c.label); }
+        else if (c.tagName === 'OPTION') items.push({ value: c.value, label: c.textContent, disabled: c.disabled, selected: c.selected, hidden: c.hidden });
+      });
+    }
+    walk(sel);
+    var sel_i = items.findIndex(function (x) { return x.selected; });
+    var html = items.map(function (x, i) {
+      if (x.group != null) return '<div class="pk-grp">' + esc(x.group) + '</div>';
+      if (x.hidden) return '';
+      return '<button type="button" role="option" class="pk-opt' + (x.selected ? ' on' : '') + '" data-i="' + i + '" aria-selected="' + !!x.selected + '"' + (x.disabled ? ' disabled' : '') + '><span>' + esc(tr(x.label) || '\u00a0') + '</span>' + (x.selected ? TICK : '') + '</button>';
+    }).join('');
+    mount('<div class="pk-list" role="listbox">' + html + '</div>', 'pk-sel');
+    ctx = { kind: 'select', el: sel, items: items, active: sel_i };
+    sel.setAttribute('aria-expanded', 'true');
+    place(sel, sel.getBoundingClientRect().width);
+    var on = pop.querySelector('.pk-opt.on') || pop.querySelector('.pk-opt:not([disabled])');
+    if (on) { setActive(on); reveal(on); }
+    pop.addEventListener('click', function (e) {
+      var b = e.target.closest('.pk-opt'); if (!b || b.disabled) return;
+      chooseOption(+b.dataset.i);
+    });
+    pop.addEventListener('mousemove', function (e) { var b = e.target.closest('.pk-opt'); if (b && !b.disabled) setActive(b); });
+  }
+  function setActive(btn) {
+    if (!pop) return;
+    var cur = pop.querySelector('.pk-opt.act'); if (cur) cur.classList.remove('act');
+    btn.classList.add('act'); if (ctx) ctx.active = +btn.dataset.i;
+  }
+  function chooseOption(i) {
+    var sel = ctx && ctx.el, it = ctx && ctx.items[i]; if (!sel || !it || it.disabled) return;
+    var changed = sel.value !== it.value;
+    sel.value = it.value;
+    close(true);
+    if (changed) { sel.dispatchEvent(new Event('input', { bubbles: true })); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+  }
+  function moveActive(dir) {
+    var opts = Array.prototype.slice.call(pop.querySelectorAll('.pk-opt:not([disabled])')); if (!opts.length) return;
+    var cur = pop.querySelector('.pk-opt.act'), i = opts.indexOf(cur);
+    i = i < 0 ? (dir > 0 ? 0 : opts.length - 1) : Math.min(opts.length - 1, Math.max(0, i + dir));
+    setActive(opts[i]); reveal(opts[i]);
+  }
+
+  /* ---------- date ---------- */
+  function openDate(inp) {
+    var cur = parse(inp.value), today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    ctx = { kind: 'date', el: inp, view: cur ? new Date(cur.getFullYear(), cur.getMonth(), 1) : new Date(today.getFullYear(), today.getMonth(), 1), focus: cur || today, min: parse(inp.min), max: parse(inp.max), today: today };
+    mount('', 'pk-date');
+    paintDate(false);
+    place(inp, 288);
+    pop.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pk]'); if (!b) return;
+      var a = b.dataset.pk;
+      if (a === 'day') { if (!b.disabled) pickDay(parse(b.dataset.d)); }
+      else if (a === 'prev') shiftMonth(-1); else if (a === 'next') shiftMonth(1);
+      else if (a === 'pyear') shiftMonth(-12); else if (a === 'nyear') shiftMonth(12);
+      else if (a === 'today') { var t = ctx.today; if (ok(t)) pickDay(t); else { ctx.view = new Date(t.getFullYear(), t.getMonth(), 1); paintDate(false); } }
+      else if (a === 'clear') { var el = ctx.el; el.value = ''; close(true); fire(el); }
+    });
+  }
+  function ok(d) { return !(ctx.min && d < ctx.min) && !(ctx.max && d > ctx.max); }
+  function shiftMonth(n) { ctx.view = new Date(ctx.view.getFullYear(), ctx.view.getMonth() + n, 1); paintDate(false); }
+  function pickDay(d) { var el = ctx.el, v = iso(d), changed = el.value !== v; el.value = v; close(true); if (changed) fire(el); }
+  function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+  function paintDate(focusDay) {
+    var v = ctx.view, y = v.getFullYear(), m = v.getMonth(), sel = parse(ctx.el.value);
+    var first = new Date(y, m, 1), off = (first.getDay() + 6) % 7, start = addDays(first, -off), cells = '';
+    for (var i = 0; i < 42; i++) {
+      var d = addDays(start, i), out = d.getMonth() !== m, dis = !ok(d), isSel = sel && iso(sel) === iso(d), isTod = iso(d) === iso(ctx.today), isFoc = iso(d) === iso(ctx.focus);
+      cells += '<button type="button" data-pk="day" data-d="' + iso(d) + '" class="pk-d' + (out ? ' out' : '') + (isSel ? ' on' : '') + (isTod ? ' today' : '') + '" tabindex="' + (isFoc ? 0 : -1) + '"' + (dis ? ' disabled' : '') + ' aria-label="' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + '"' + (isSel ? ' aria-pressed="true"' : '') + '>' + d.getDate() + '</button>';
+    }
+    pop.innerHTML = '<div class="pk-head"><button type="button" class="pk-nav" data-pk="pyear" aria-label="Previous year">' + LL + '</button><button type="button" class="pk-nav" data-pk="prev" aria-label="Previous month">' + L + '</button><div class="pk-title" aria-live="polite">' + esc(tr(MONTHS[m])) + ' ' + y + '</div><button type="button" class="pk-nav" data-pk="next" aria-label="Next month">' + R + '</button><button type="button" class="pk-nav" data-pk="nyear" aria-label="Next year">' + RR + '</button></div>' +
+      '<div class="pk-dow">' + DOW.map(function (d) { return '<span>' + tr(d) + '</span>'; }).join('') + '</div><div class="pk-grid" role="grid">' + cells + '</div>' +
+      '<div class="pk-foot"><button type="button" class="pk-link" data-pk="today">' + tr('Today') + '</button>' + (ctx.el.required ? '<span></span>' : '<button type="button" class="pk-link" data-pk="clear">' + tr('Clear') + '</button>') + '</div>';
+    if (focusDay) { var f = pop.querySelector('.pk-d[tabindex="0"]'); if (f) f.focus(); }
+  }
+  function dateKey(e) {
+    var f = ctx.focus, n = null;
+    if (e.key === 'ArrowLeft') n = addDays(f, -1); else if (e.key === 'ArrowRight') n = addDays(f, 1);
+    else if (e.key === 'ArrowUp') n = addDays(f, -7); else if (e.key === 'ArrowDown') n = addDays(f, 7);
+    else if (e.key === 'PageUp') n = new Date(f.getFullYear(), f.getMonth() - (e.shiftKey ? 12 : 1), f.getDate());
+    else if (e.key === 'PageDown') n = new Date(f.getFullYear(), f.getMonth() + (e.shiftKey ? 12 : 1), f.getDate());
+    else if (e.key === 'Home') n = addDays(f, -((f.getDay() + 6) % 7)); else if (e.key === 'End') n = addDays(f, 6 - ((f.getDay() + 6) % 7));
+    else if ((e.key === 'Enter' || e.key === ' ') && document.activeElement && document.activeElement.classList.contains('pk-d')) { e.preventDefault(); e.stopPropagation(); if (ok(f)) pickDay(f); return true; }
+    if (!n) return false;
+    e.preventDefault(); e.stopPropagation();
+    ctx.focus = n; ctx.view = new Date(n.getFullYear(), n.getMonth(), 1); paintDate(true);
+    return true;
+  }
+
+  /* ---------- wiring ---------- */
+  function isSel(t) { return t && t.tagName === 'SELECT' && !t.multiple && !t.disabled && !t.hasAttribute('data-native') && !(t.size > 1); }
+  function isDate(t) { return t && t.tagName === 'INPUT' && t.type === 'date' && !t.disabled && !t.readOnly && !t.hasAttribute('data-native'); }
+
+  document.addEventListener('mousedown', function (e) {
+    var t = e.target;
+    if (pop && !pop.contains(t)) { var same = ctx && ctx.el === t; close(false); if (same) { e.preventDefault(); return; } }
+    var s = t.closest ? t.closest('select') : null, d = isDate(t) ? t : null;
+    if (isSel(s)) { e.preventDefault(); s.focus(); openSelect(s); }
+    else if (d) { e.preventDefault(); d.focus(); openDate(d); }
+  }, true);
+
+  document.addEventListener('keydown', function (e) {
+    if (pop && ctx) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+      if (e.key === 'Tab') { close(false); return; }
+      if (ctx.kind === 'select') {
+        if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
+        else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
+        else if (e.key === 'Home') { e.preventDefault(); moveActive(-9999); }
+        else if (e.key === 'End') { e.preventDefault(); moveActive(9999); }
+        else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); if (ctx.active >= 0) chooseOption(ctx.active); }
+        else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
+          var ch = e.key.toLowerCase(), opts = Array.prototype.slice.call(pop.querySelectorAll('.pk-opt:not([disabled])'));
+          var hit = opts.filter(function (o) { return o.textContent.trim().toLowerCase().indexOf(ch) === 0; });
+          if (hit.length) { var cur = pop.querySelector('.pk-opt.act'), at = hit.indexOf(cur); var nx = hit[(at + 1) % hit.length]; setActive(nx); reveal(nx); }
+        } else return;
+        e.stopPropagation(); return;
+      }
+      if (ctx.kind === 'date') {
+        if (!pop.contains(document.activeElement)) { var f = pop.querySelector('.pk-d[tabindex="0"]'); if (f && /^(Arrow|Page|Home|End)/.test(e.key)) { f.focus(); } }
+        if (dateKey(e)) return;
+      }
+      return;
+    }
+    var t = e.target;
+    if (isSel(t) && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey) { e.preventDefault(); openSelect(t); }
+    else if (isDate(t) && (e.key === 'Enter' || (e.key === 'ArrowDown' && e.altKey))) { e.preventDefault(); openDate(t); }
+  }, true);
+
+  window.addEventListener('resize', function () { close(false); });
+  window.addEventListener('scroll', function (e) { if (pop && !pop.contains(e.target)) close(false); }, true);
+  window.Pickers = { close: close };
+})();

@@ -70,7 +70,7 @@ const DOORS = ['Main entrance', ...FAC.map(f => f.door)];
 const facOfDoor = d => FAC.find(f => f.door === d) || null;
 const defaultEnt = t => { const p = (t.perks || []).join(' ').toLowerCase(); return { free: { mode: 'included' }, machines: { mode: 'none' }, sauna: { mode: 'none' }, pool: { mode: t.courts || /pool|swim/.test(p) ? 'included' : 'none' }, courts: t.courts ? { mode: 'priority', note: 'Priority booking' } : { mode: 'none' }, recovery: { mode: 'none' } }; };
 const entOf = (t, k) => { const e = (t && t.ent && t.ent[k]) || defaultEnt(t || {})[k] || { mode: 'none' }; return { mode: e.mode || 'none', limit: e.limit || null, per: e.per || 'month', note: e.note || '' }; };
-const REASON = { SUSPENDED: 'Suspended', TIER_RESTRICTED: 'Tier restricted', EXPIRED: 'Expired', FROZEN: 'Frozen', QUOTA_EXCEEDED: 'Quota exceeded' };
+const REASON = { SUSPENDED: 'Suspended', TIER_RESTRICTED: 'Tier restricted', EXPIRED: 'Expired', FROZEN: 'Frozen', QUOTA_EXCEEDED: 'Quota exceeded', OUTSIDE_HOURS: 'Outside hours' };
 const perKh = p => p === 'week' ? '\u179f\u1794\u17d2\u178f\u17b6\u17a0\u17cd' : '\u1781\u17c2';
 if (S.perms) RBAC.apply(S.perms);
 if (!S.users) { const seeded = seedState(); S.users = seeded.users; S.seq.user = seeded.seq.user; }
@@ -89,6 +89,43 @@ if (S.promoSeedV !== 2) { S.promos = [...seedState().promos, ...S.promos.filter(
 S.promos.forEach(p => { if (!p.plans) p.plans = (p.plan && p.plan !== 'all') ? [p.plan] : []; delete p.plan; p.term = 'any'; if (p.used == null) p.used = S.receipts.filter(r => r.promoCode === p.code).length; if (p.limit === undefined) p.limit = null; });
 S.users.forEach(u => { if (!u.uid) u.uid = (u.email || u.name).split('@')[0].toLowerCase().replace(/[^a-z0-9._-]/g, ''); });
 const save = () => { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+/* ---------- club hours (global + per zone / facility) and daily backups ---------- */
+const HDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], HDAYS_L = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const defaultHours = () => ({ enforce: false, global: HDAYS.map((d, i) => ({ open: '05:30', close: i === 5 ? '20:00' : i === 6 ? '18:00' : '22:00', closed: false })), zones: {} });
+if (!S.hours || !Array.isArray(S.hours.global)) S.hours = defaultHours();
+S.hours.zones = S.hours.zones || {};
+FAC.forEach(f => { if (!S.hours.zones[f.k]) S.hours.zones[f.k] = { follow: true, open: '06:00', close: '21:00', days: [0, 1, 2, 3, 4, 5, 6] }; });
+if (!S.backup || !Array.isArray(S.backup.history)) S.backup = { enabled: true, time: '02:00', keep: 7, history: [] };
+const hhmm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const dayIdx = d => (d.getDay() + 6) % 7;
+/* opening window for a zone on a date: a zone can never be open while the club is closed */
+function hoursAt(zoneKey, d) {
+  const g = S.hours.global[dayIdx(d)]; if (!g || g.closed) return { closed: true };
+  const z = zoneKey && S.hours.zones[zoneKey]; if (!z || z.follow) return { open: g.open, close: g.close };
+  if (!(z.days || []).includes(dayIdx(d))) return { closed: true };
+  const open = z.open > g.open ? z.open : g.open, close = z.close < g.close ? z.close : g.close;
+  return open < close ? { open, close } : { closed: true };
+}
+const hoursText = h => h.closed ? 'Closed' : h.open + '\u2013' + h.close;
+const isOpenNow = (zoneKey, d) => { d = d || new Date(); const h = hoursAt(zoneKey, d), t = hhmm(d); return !h.closed && t >= h.open && t < h.close; };
+const BK_PREFIX = 'riverside-mms-bk-';
+const bkKb = n => (n / 1024 < 10 ? (n / 1024).toFixed(1) : Math.round(n / 1024)) + ' KB';
+const bkTodayAuto = () => S.backup.history.some(h => h.kind === 'auto' && h.date === TODAY);
+const bkPrune = () => { const b = S.backup, keep = Math.max(1, +b.keep || 7); while (b.history.length > keep) { const old = b.history.pop(); try { localStorage.removeItem(BK_PREFIX + old.id); } catch (e) { /* ignore */ } } };
+function makeBackup(kind) {
+  const b = S.backup, copy = Object.assign({}, S); delete copy.backup;
+  const json = JSON.stringify(copy); S.seq.backup = (S.seq.backup || 0) + 1;
+  const id = 'BK-' + String(S.seq.backup).padStart(4, '0'), put = () => localStorage.setItem(BK_PREFIX + id, json);
+  try { put(); } catch (e) { try { const old = b.history.pop(); if (old) localStorage.removeItem(BK_PREFIX + old.id); put(); } catch (e2) { S.seq.backup--; return null; } }
+  const rec = { id, at: new Date().toISOString(), date: TODAY, kind, size: json.length, members: copy.members.length, receipts: copy.receipts.length, by: kind === 'auto' ? 'Daily backup' : RBAC.ROLES[S.role].user };
+  b.history.unshift(rec); bkPrune(); return rec;
+}
+function runDailyBackup() {
+  const b = S.backup; if (!b || !b.enabled || bkTodayAuto() || hhmm(new Date()) < b.time) return false;
+  const r = makeBackup('auto'); if (!r) return false;
+  audit('Settings', 'Daily backup completed', r.id + ' \u00b7 ' + bkKb(r.size) + ' \u00b7 ' + r.members + ' members', 'Daily backup'); save(); return true;
+}
+runDailyBackup();
 
 /* ---------- preferences (language, theme, profile photos) ---------- */
 const PREF_KEY = 'riverside-mms-prefs';
@@ -132,6 +169,8 @@ const userAvatar = role => { const r = RBAC.ROLES[role], ph = prefs.photos[role]
 const primaryBranch = () => S.branches.find(b => b.primary) || S.branches[0] || {};
 const branchName = id => { const b = S.branches.find(x => x.id === id); return b ? b.name : '\u2014'; };
 const tierAt = (t, bid) => !t || !t.branch || t.branch === bid;
+/* inactive plans stay on existing members but can't be sold, renewed onto, or picked for new classes / promos */
+const planOn = t => !t || t.active !== false;
 const myUser = () => S.users.find(u => u.id === S.me) || S.users.find(u => u.name === RBAC.ROLES[S.role].user);
 /* Front Desk and Coach only work in their own branch; Admin sees every branch */
 const myBranch = () => { if (S.role === 'admin') return ''; const u = myUser(); return (u && u.branch) || ''; };
@@ -347,7 +386,7 @@ function depSection(ob, t) {
 }
 function tabOnboarding() {
   if (ui.done) return successView();
-  { const o = ui.ob; if (!o.branch || !S.branches.some(b => b.id === o.branch) || (myBranch() && o.branch !== myBranch())) o.branch = myBranch() || primaryBranch().id; if (o.mode === 'new') { const av = S.tiers.filter(x => tierAt(x, o.branch)); if (av.length && !av.some(x => x.name === o.plan)) { o.plan = av[0].name; o.deps = o.deps.slice(0, av[0].maxDeps); } } }
+  { const o = ui.ob; if (!o.branch || !S.branches.some(b => b.id === o.branch) || (myBranch() && o.branch !== myBranch())) o.branch = myBranch() || primaryBranch().id; if (o.mode === 'new') { const av = S.tiers.filter(x => tierAt(x, o.branch) && planOn(x)); if (av.length && !av.some(x => x.name === o.plan)) { o.plan = av[0].name; o.deps = o.deps.slice(0, av[0].maxDeps); } } }
   const ob = ui.ob, t = tier(ob.plan), renew = ob.mode === 'renew', promos = applicablePromos(ob.plan, ob.term);
   const heads = MEMS().filter(m => !m.parentId);
   const photo = ob.photo ? `<img src="${ob.photo}" alt="Photo preview">` : initials(ob.name || 'New');
@@ -362,7 +401,7 @@ function tabOnboarding() {
     <div class="card pad ob-card"><div class="step"><b>2</b>Plan, promo &amp; payment</div>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Membership plan</h4>
       <div class="seg ob-term" role="radiogroup" aria-label="Billing">${['Monthly', 'Yearly'].map(v => `<label><input type="radio" name="term" data-ob="term" value="${v}" ${ob.term === v ? 'checked' : ''}>${v}</label>`).join('')}</div></div>
-      <div class="plan-pick" role="radiogroup" aria-label="Plan">${(renew ? S.tiers : S.tiers.filter(x => tierAt(x, ob.branch))).map(x => `<label><input type="radio" name="plan" data-ob="plan" value="${esc(x.name)}" ${ob.plan === x.name ? 'checked' : ''}><b>${esc(x.name)}</b><span class="muted sm">${money(ob.term === 'Yearly' ? x.yearly : x.monthly)} / ${ob.term === 'Yearly' ? 'year' : 'month'}</span><span class="sm">${x.maxDeps ? `Up to ${x.maxDeps} dependents` : 'Individual'}</span></label>`).join('') || '<p class="muted sm">No plan is available at this branch yet. Add one in Plans &amp; promos.</p>'}</div></section>
+      <div class="plan-pick" role="radiogroup" aria-label="Plan">${(renew ? S.tiers.filter(x => planOn(x) || x.name === ob.plan) : S.tiers.filter(x => tierAt(x, ob.branch) && planOn(x))).map(x => `<label><input type="radio" name="plan" data-ob="plan" value="${esc(x.name)}" ${ob.plan === x.name ? 'checked' : ''}><b>${esc(x.name)}</b><span class="muted sm">${money(ob.term === 'Yearly' ? x.yearly : x.monthly)} / ${ob.term === 'Yearly' ? 'year' : 'month'}</span><span class="sm">${x.maxDeps ? `Up to ${x.maxDeps} dependents` : 'Individual'}</span>${entList(x)}</label>`).join('') || '<p class="muted sm">No plan is available at this branch yet. Add one in Plans &amp; promos.</p>'}</div></section>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Promo &amp; discount</h4></div>
       <div class="ob-fields two"><label><span class="lb">Plan promo</span><select data-ob="promo"><option value="">No promo</option>${opts(promos.map(p => [p.id, `${p.code} · ${p.name} (${promoText(p)})`]), ob.promo)}</select><span class="hint">${promos.length ? 'Configured by Admin — read-only for you.' : 'No active promo for this plan and billing period.'}</span></label>
       <label><span class="lb">External / checkout discount</span><select data-ob="disc">${opts(S.settings.extDiscounts.map(d => [d.id, d.label]), ob.disc)}</select><span class="hint">Capped at ${S.settings.deskDiscountCapPct}% of the plan price for Front Desk; Admin can override.</span></label></div>
@@ -475,7 +514,9 @@ const usedIn = (m, door, per) => { const from = periodStart(per); return S.visit
 const openSession = (m, door) => { const last = [...S.visits].filter(v => v.memberId === m.id && v.door === door && v.type !== 'DENIED').sort((a, b) => b.t.localeCompare(a.t))[0]; return last && last.type === 'IN' && Date.now() - new Date(last.t).getTime() < 12 * 36e5 ? last : null; };
 function decide(m, door) {
   const st = status(m); if (st !== 'ACTIVE') return { ok: false, reason: st };
-  const f = facOfDoor(door); if (!f) return { ok: true };
+  const f = facOfDoor(door);
+  if (S.hours.enforce && !isOpenNow(f ? f.k : null)) return { ok: false, reason: 'OUTSIDE_HOURS', hrs: hoursText(hoursAt(f ? f.k : null, new Date())) };
+  if (!f) return { ok: true };
   const e = entOf(tier(main(m).tier), f.k), extra = (m.access || []).includes(f.n);
   if (OPEN_OK.includes(e.mode) || extra) return { ok: true };
   if (e.mode === 'limited') { const used = usedIn(m, door, e.per); if (used >= e.limit) return { ok: false, reason: 'QUOTA_EXCEEDED', used, limit: e.limit, per: e.per }; return { ok: true }; }
@@ -515,7 +556,7 @@ function tabCard() {
   if (k) {
     if (k.res === 'IN') scr = `<div>${badge('INSIDE')}<h3>Welcome, ${esc(k.m.name.split(' ')[0])}!</h3><p>Checked IN${k.door && k.door !== 'Main entrance' ? ' \u00b7 ' + esc(k.door) : ''} at ${showT(k.t)}${k.ovr ? ' (staff override)' : ''}. ${k.door === 'Steam / Sauna' ? 'Session timer started. Tap again to end it.' : 'Enjoy your workout.'}</p>${kmeta(k.m)}</div>`;
     else if (k.res === 'OUT') scr = `<div>${badge('OUTSIDE')}<h3>Goodbye, ${esc(k.m.name.split(' ')[0])}</h3><p>Checked OUT${k.door && k.door !== 'Main entrance' ? ' \u00b7 ' + esc(k.door) : ''} at ${showT(k.t)} · ${k.door && k.door !== 'Main entrance' ? 'session' : 'visit'} ${k.d}.</p>${kmeta(k.m)}</div>`;
-    else if (k.res === 'DENIED') { const pt = tier(main(k.m).tier) || {}, why = { EXPIRED: 'Membership expired. Please renew at the Front Desk.', FROZEN: 'Membership is frozen. Please contact the Front Desk.', TIER_RESTRICTED: k.d.mode === 'addon' || k.d.mode === 'optional' ? `${esc(k.door)} needs an add-on on the ${esc(pt.name)} plan. Ask the Front Desk.` : `${esc(pt.name)} doesn\u2019t include ${esc(k.door)}. Ask the Front Desk about upgrading.`, QUOTA_EXCEEDED: `${k.d.per === 'week' ? 'Weekly' : 'Monthly'} limit reached for ${esc(k.door)} (${k.d.used}/${k.d.limit}).` }[k.st]; scr = `<div>${badge('DENIED', REASON[k.st].toUpperCase())}<h3>Access denied</h3><p>${why}</p>${kmeta(k.m)}</div>`; }
+    else if (k.res === 'DENIED') { const pt = tier(main(k.m).tier) || {}, why = { EXPIRED: 'Membership expired. Please renew at the Front Desk.', FROZEN: 'Membership is frozen. Please contact the Front Desk.', TIER_RESTRICTED: k.d.mode === 'addon' || k.d.mode === 'optional' ? `${esc(k.door)} needs an add-on on the ${esc(pt.name)} plan. Ask the Front Desk.` : `${esc(pt.name)} doesn\u2019t include ${esc(k.door)}. Ask the Front Desk about upgrading.`, OUTSIDE_HOURS: `${esc(k.door)} is closed right now. Hours today: ${esc((k.d || {}).hrs || 'closed')}.`, QUOTA_EXCEEDED: `${k.d.per === 'week' ? 'Weekly' : 'Monthly'} limit reached for ${esc(k.door)} (${k.d.used}/${k.d.limit}).` }[k.st]; scr = `<div>${badge('DENIED', REASON[k.st].toUpperCase())}<h3>Access denied</h3><p>${why}</p>${kmeta(k.m)}</div>`; }
     else scr = `<div>${badge('DENIED', 'UNKNOWN CARD')}<h3>Card not recognised</h3><p>${esc(k.id)} is not an issued card.</p></div>`;
   }
   const door = ui.door || 'Main entrance', doorSel = `<div class="door-seg" role="group" aria-label="Access point">${DOORS.map(dd => `<button type="button" class="${door === dd ? 'on' : ''}" aria-pressed="${door === dd}" data-act="door" data-id="${esc(dd)}">${esc(dd)}</button>`).join('')}</div>`;
@@ -678,7 +719,7 @@ function importMembers(rows) {
       if (S.members.some(m => !m.parentId && m.name.toLowerCase() === name.toLowerCase() && m.phone === phone)) return bad('Already a member (same name and phone).');
       const ct = parseContact(g(r, 'email') || g(r, 'tg')); if (!ct) return bad('Email or Telegram is not valid.');
       const idn = g(r, 'idn'); if (idn && !ID_RE.test(idn)) return bad('ID number should be 4\u201320 letters, digits, spaces or dashes.');
-      const t = S.tiers.find(x => x.name.toLowerCase() === g(r, 'plan').toLowerCase()); if (!t) return bad('Plan "' + g(r, 'plan') + '" does not exist. Use: ' + S.tiers.map(x => x.name).join(', ') + '.');
+      const t = S.tiers.find(x => x.name.toLowerCase() === g(r, 'plan').toLowerCase()); if (!t) return bad('Plan "' + g(r, 'plan') + '" does not exist. Use: ' + S.tiers.filter(planOn).map(x => x.name).join(', ') + '.'); if (!planOn(t)) return bad('Plan "' + t.name + '" is inactive and can\u2019t be assigned.');
       const termT = g(r, 'term').toLowerCase(), term = termT.startsWith('y') ? 'Yearly' : !termT || termT.startsWith('m') ? 'Monthly' : null; if (!term) return bad('Billing term must be Monthly or Yearly.');
       const jn = xlIso(g(r, 'joined')), ex = xlIso(g(r, 'exp')); if (jn === null || ex === null) return bad('Joined and Expiry must be YYYY-MM-DD.');
       const m = { id: 'M-' + (S.seq.member++), name, phone, ...ct, idNo: idn, dob: dob || '', tier: t.name, term, branch: primaryBranch().id, card: 'RSC-' + (S.seq.card++), expiry: ex || addDays(TODAY, term === 'Yearly' ? 365 : 30), frozen: false, frozenUntil: null, joined: jn || TODAY, parentId: null, rel: null, photo: null, inside: false, lastIn: null };
@@ -724,7 +765,7 @@ function tabMembers() {
   const mt = ui.mtab === 'access' || (ui.mtab === 'requests' && showReq) ? ui.mtab : 'members', pendN = FRZ().filter(f => f.status === 'PENDING').length;
   const head = `<div class="page-head"><div><h2>Members</h2><p class="muted">Member directory, manual overrides and freezes at Riverside Sports Club. Click a row or Manage to open the member.</p></div></div>`;
   const tabs = `<div class="tabs" role="tablist">${[['members', 'Members', MEMS().length], ['access', 'Member Access', null]].concat(showReq ? [['requests', 'Member Request', pendN || null]] : []).map(([id, l, n]) => `<button role="tab" class="tab ${mt === id ? 'on' : ''}" aria-selected="${mt === id}" data-act="mtab" data-id="${id}">${l}${n == null ? '' : `<span class="tab-n">${n}</span>`}</button>`).join('')}</div>`;
-  const list = `<div class="card mb-card"><div class="toolbar mb-bar"><div class="mb-search">${ico('search')}<input type="search" id="mq" placeholder="Search by name, ID, phone, card or plan" aria-label="Search members" autocomplete="off" spellcheck="false" value="${esc(ui.q || '')}"></div><span class="mb-tools" style="margin-left:auto"><span id="mbulk">${memBulk()}</span>${gate('member.import', `<button type="button" class="btn small" data-act="memSample">${ico('sheet')}Sample file</button><label class="btn small" for="memImp" tabindex="0">${ico('upload')}Import from Excel</label><input type="file" id="memImp" class="sr-only" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">`)}</span></div>
+  const list = `<div class="card mb-card"><div class="toolbar mb-bar"><div class="mb-search">${ico('search')}<input type="search" id="mq" placeholder="Search by name, ID, phone, card or plan" aria-label="Search members" autocomplete="off" spellcheck="false" value="${esc(ui.q || '')}"></div><span class="mb-tools" style="margin-left:auto"><span id="mbulk">${memBulk()}</span>${can('member.import') ? `<button type="button" class="btn small" data-act="memSample">${ico('sheet')}Sample file</button><label class="btn small" for="memImp" tabindex="0">${ico('upload')}Import from Excel</label><input type="file" id="memImp" class="sr-only" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">` : ''}</span></div>
     <div id="mtable">${memTable()}</div></div>`;
   return head + tabs + `<div class="tab-pane">${mt === 'access' ? accessLogCard() : mt === 'requests' ? freezePanel() : list}</div>`;
 }
@@ -734,16 +775,22 @@ const isSoon = m => status(m) === 'ACTIVE' && daysTo(main(m).expiry) <= 7;
 const memMatch = (m, k) => !k || (k === 'SOON' ? isSoon(m) : status(m) === k);
 function memCounts() { const c = {}; MSTAT.forEach(([k]) => { c[k] = MEMS().filter(m => memMatch(m, k)).length; }); return c; }
 const leftText = m => { const st = status(m), d = daysTo(main(m).expiry); return st === 'FROZEN' ? 'Frozen' : st === 'SUSPENDED' ? 'Suspended' : d < 0 ? 'Expired ' + (-d) + ' d ago' : d === 0 ? 'Ends today' : d + ' day' + (d === 1 ? '' : 's') + ' left'; };
-const MCOLS = [['name', 'Member'], ['phone', 'Phone'], ['plan', 'Plan'], ['start', 'Start', 'hide-sm'], ['end', 'End', 'hide-sm'], ['status', 'Status']];
+const MCOLS = [['name', 'Member'], ['contact', 'Contact', 'hide-sm'], ['phone', 'Phone'], ['card', 'Card', 'hide-sm'], ['plan', 'Plan'], ['family', 'Family', 'hide-sm'], ['pay', 'Last payment', 'hide-sm'], ['start', 'Start', 'hide-sm'], ['end', 'End', 'hide-sm'], ['status', 'Status']];
+const lastPayMap = () => { const mp = {}; S.receipts.forEach(r => { if (!mp[r.memberId] || r.at > mp[r.memberId].at) mp[r.memberId] = r; }); return mp; };
+const payOf = (m, mp) => mp[m.id] || mp[main(m).id] || null;
+const memContact = m => m.email || m.telegram || '';
+const famOf = m => m.parentId ? -1 : deps(m.id).length;
+const famText = m => { if (m.parentId) return '<span class="muted">Dependent</span><div class="muted sm">of ' + esc(main(m).name) + '</div>'; const t = tier(main(m).tier); return t.maxDeps === 0 ? '<span class="muted">Individual</span>' : '<b>' + deps(m.id).length + ' / ' + t.maxDeps + '</b><div class="muted sm">dependents</div>'; };
+const payText = r => { if (!r) return '<span class="muted">\u2014</span>'; const note = r.promoCode ? 'Promo ' + esc(r.promoCode) : r.extLabel ? esc(r.extLabel) : ''; return '<b>' + money(r.total) + '</b> <span class="muted sm">' + esc(r.method) + '</span><div class="muted sm">' + show(r.date) + (note ? ' \u00b7 ' + note : '') + '</div>'; };
 function memList() {
-  const q = (ui.q || '').toLowerCase(), so = ui.msort || { k: 'name', dir: 1 };
-  const val = m => { const e = main(m); return so.k === 'phone' ? (m.phone || '') : so.k === 'plan' ? e.tier : so.k === 'status' ? status(m) : so.k === 'start' ? (m.joined || '') : so.k === 'end' ? e.expiry : m.name; };
-  return MEMS().filter(m => memMatch(m, ui.ms) && (!q || [m.name, m.id, m.phone, m.card, main(m).tier, main(m).term, status(m)].join(' ').toLowerCase().includes(q))).sort((a, b) => String(val(a)).localeCompare(String(val(b))) * so.dir || a.name.localeCompare(b.name));
+  const q = (ui.q || '').toLowerCase(), so = ui.msort || { k: 'new', dir: -1 };
+  const mp = lastPayMap(), val = m => { const e = main(m); return so.k === 'contact' ? memContact(m) : so.k === 'card' ? (m.card || '') : so.k === 'family' ? String(famOf(m) + 1).padStart(3, '0') : so.k === 'pay' ? ((payOf(m, mp) || {}).at || '') : so.k === 'new' ? String(parseInt(String(m.id).replace(/\D/g, ''), 10) || 0).padStart(8, '0') : so.k === 'phone' ? (m.phone || '') : so.k === 'plan' ? e.tier : so.k === 'status' ? status(m) : so.k === 'start' ? (m.joined || '') : so.k === 'end' ? e.expiry : m.name; };
+  return MEMS().filter(m => memMatch(m, ui.ms) && (!q || [m.name, m.id, m.phone, m.card, m.email, m.telegram, m.idNo, branchName(memBranch(m)), main(m).tier, main(m).term, status(m)].join(' ').toLowerCase().includes(q))).sort((a, b) => String(val(a)).localeCompare(String(val(b))) * so.dir || a.name.localeCompare(b.name));
 }
 const memSel = () => { ui.msel = ui.msel || {}; return ui.msel; };
 const memSelN = () => { const sel = memSel(); return S.members.filter(m => sel[m.id]).length; };
 function memHead() {
-  const so = ui.msort || { k: 'name', dir: 1 }, pg = pgSlice('members', memList()).list, sel = memSel(), n = pg.filter(m => sel[m.id]).length;
+  const so = ui.msort || { k: 'new', dir: -1 }, pg = pgSlice('members', memList()).list, sel = memSel(), n = pg.filter(m => sel[m.id]).length;
   return `<tr><th class="mt-cb"><input type="checkbox" aria-label="Select all on this page" data-act="memSelAll" ${pg.length && n === pg.length ? 'checked' : ''} ${pg.length ? '' : 'disabled'} data-ind="${n > 0 && n < pg.length ? 1 : 0}"></th>${MCOLS.map(([k, l, c]) => `<th class="${c || ''}"><button type="button" class="al-sort" data-act="msort" data-id="${k}">${l}<span>${so.k === k ? (so.dir > 0 ? '\u2191' : '\u2193') : '\u2195'}</span></button></th>`).join('')}<th class="right"><span class="sr-only">Actions</span></th></tr>`;
 }
 const memTable = () => `<div class="table-wrap"><table class="mt ${can('member.delete') ? '' : 'nosel'}"><thead id="mhead">${memHead()}</thead><tbody id="mrows">${memberRows()}</tbody></table></div><div id="mfoot">${pgFoot('members')}</div>`;
@@ -751,11 +798,11 @@ const memBulk = () => { const n = memSelN(); return n ? gate('member.delete', `<
 function memSync() { document.querySelectorAll('#mhead input[data-ind]').forEach(i => { i.indeterminate = i.dataset.ind === '1'; }); }
 function memRefresh() { const t = $('#mtable'); if (t) t.innerHTML = memTable(); const b = $('#mbulk'); if (b) b.innerHTML = memBulk(); memSync(); }
 function memberRows() {
-  const sel = memSel();
+  const sel = memSel(), mp = lastPayMap();
   return pgSlice('members', memList()).list.map(m => { const e = main(m);
-    return `<tr class="click ${sel[m.id] ? 'sel' : ''}" data-act="${can('member.delete') ? 'memManage' : 'memProfile'}" data-id="${m.id}"><td class="mt-cb"><input type="checkbox" aria-label="Select ${esc(m.name)}" data-act="memSel" data-id="${m.id}" ${sel[m.id] ? 'checked' : ''}></td><td><div class="who">${avatar(m)}<div><div class="b">${esc(m.name)}</div><div class="muted sm">${m.id}</div></div></div></td><td>${esc(m.phone || '\u2014')}</td><td>${esc(e.tier)}<div class="muted sm">${e.term}</div></td>
+    return `<tr class="click ${sel[m.id] ? 'sel' : ''}" data-act="${can('member.delete') ? 'memManage' : 'memProfile'}" data-id="${m.id}"><td class="mt-cb"><input type="checkbox" aria-label="Select ${esc(m.name)}" data-act="memSel" data-id="${m.id}" ${sel[m.id] ? 'checked' : ''}></td><td><div class="who">${avatar(m)}<div><div class="b">${esc(m.name)}</div><div class="muted sm">${m.id}</div></div></div></td><td class="hide-sm">${memContact(m) ? esc(memContact(m)) : '<span class="muted">\u2014</span>'}<div class="muted sm">${m.idNo ? 'ID ' + esc(m.idNo) : 'No ID on file'}</div></td><td>${esc(m.phone || '\u2014')}</td><td class="hide-sm"><span class="mono">${esc(m.card || '\u2014')}</span><div class="muted sm">${esc(branchName(memBranch(m)))}</div></td><td>${esc(e.tier)}<div class="muted sm">${e.term}</div></td><td class="hide-sm">${famText(m)}</td><td class="hide-sm">${payText(payOf(m, mp))}</td>
     <td class="hide-sm">${m.joined ? show(m.joined) : '<span class="muted">\u2014</span>'}</td><td class="hide-sm">${show(e.expiry)}<div class="muted sm">${leftText(m)}</div></td><td>${badge(status(m))}</td>
-    <td class="right"><span class="row-actions" style="justify-content:flex-end">${can('member.delete') ? gate('member.edit', `<button class="btn small" data-act="memManage" data-id="${m.id}">${ico('sliders')}Manage</button>`) + gate('member.delete', ia('memDelAsk', m.id, 'trash', 'Delete ' + m.name, 'dng')) : ia('memProfile', m.id, 'eye', 'View profile \u00b7 ' + m.name)}</span></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No members match.</td></tr>';
+    <td class="right"><span class="row-actions" style="justify-content:flex-end">${can('member.delete') ? gate('member.edit', `<button class="btn small" data-act="memManage" data-id="${m.id}">${ico('sliders')}Manage</button>`) + gate('member.delete', ia('memDelAsk', m.id, 'trash', 'Delete ' + m.name, 'dng')) : ia('memProfile', m.id, 'eye', 'View profile \u00b7 ' + m.name)}</span></td></tr>`; }).join('') || '<tr><td colspan="12" class="empty">No members match.</td></tr>';
 }
 
 /* ---------- classes ---------- */
@@ -793,11 +840,12 @@ function seedClassLogs() {
 }
 seedClassLogs();
 const sStatus = s => {
-  if (s.cancelled) return ['CANCELLED', 'red'];
+  if (s.cancelled) return ['CANCELLED_BY_CLUB', 'red'];
   const a = new Date(s.date + 'T' + s.time).getTime(), b = a + (s.minutes || 60) * 60000, now = Date.now();
   if (now > b) return ['COMPLETED', 'grey']; if (now >= a) return ['TEACHING NOW', 'blue'];
-  return s.booked.length >= s.cap ? ['FULL', 'amber'] : ['OPEN', 'green'];
+  return ['SCHEDULED', 'green'];
 };
+const CANCEL_REASONS = ['Instructor ill', 'Scheduling conflict', 'Weather', 'Insufficient participants', 'Other'];
 const sPill = s => { const [l, t] = sStatus(s); return `<span class="cs-st ${t}">${l}</span>`; };
 const isActive = u => String(u.status || '').toUpperCase() === 'ACTIVE';
 const activeCoaches = () => [...new Set(S.users.filter(u => u.role === 'coach' && isActive(u)).map(u => u.name))];
@@ -813,8 +861,8 @@ const cwk = () => ui.cwk || (ui.cwk = mondayOf(TODAY));
 const classScope = () => S.sessions.filter(s => (S.role !== 'coach' || s.coach === RBAC.ROLES.coach.user) && sInScope(s));
 const weekAll = () => { const w = cwk(), e = addDays(w, 6); return classScope().filter(s => s.date >= w && s.date <= e); };
 /* Coach "My classes": status chips + card view (see classList / classCardsHtml) */
-const CCHIPS = [['all', 'All'], ['active', 'Active'], ['completed', 'Completed'], ['cancelled', 'Cancelled']];
-const chipOf = s => { const st = sStatus(s)[0]; return { all: true, active: st === 'OPEN' || st === 'TEACHING NOW' || st === 'FULL', completed: st === 'COMPLETED', cancelled: st === 'CANCELLED' }; };
+const CCHIPS = [['all', 'All'], ['scheduled', 'Scheduled'], ['active', 'In progress'], ['completed', 'Completed'], ['cancelled', 'Cancelled by club']];
+const chipOf = s => { const st = sStatus(s)[0]; return { all: true, scheduled: st === 'SCHEDULED', active: st === 'TEACHING NOW', completed: st === 'COMPLETED', cancelled: st === 'CANCELLED_BY_CLUB' }; };
 const classBase = () => { const q = (ui.cq || '').trim().toLowerCase();
   return weekAll().filter(s => (!q || (s.title + ' ' + s.coach + ' ' + s.loc).toLowerCase().includes(q)) && (!ui.ccoach || s.coach === ui.ccoach) && (!ui.ctype || s.type === ui.ctype)); };
 const chipBar = () => { const base = classBase(), cur = ui.cchip || 'all';
@@ -838,7 +886,7 @@ const classList = () => {
 const capCell = s => { const n = s.booked.length, full = n >= s.cap, pct = Math.min(100, Math.round(n / s.cap * 100));
   return `<div class="cs-cap"><span class="${full ? 'cs-fullt' : ''}">${full ? 'FULL \u2022 ' : ''}${n}/${s.cap}${s.waitlist ? ' \u2022 ' + s.waitlist + ' Waitlist' : ''}</span><div class="bar ${full ? 'full' : ''}" role="progressbar" aria-valuenow="${n}" aria-valuemax="${s.cap}" aria-label="Capacity"><i style="width:${pct}%"></i></div></div>`; };
 const classActs = s => {
-  const st = sStatus(s)[0], dead = st === 'CANCELLED' || st === 'COMPLETED', full = s.booked.length >= s.cap;
+  const st = sStatus(s)[0], dead = st === 'CANCELLED_BY_CLUB' || st === 'COMPLETED', full = s.booked.length >= s.cap;
   return `<div class="cs-acts">${gateH('roster.view', ia('roster', s.id, 'users', 'Open roster'))}${gateH('roster.view', ia('attList', s.id, 'list', 'View attendance list (start to end date)'))}${gateH('booking.create', ia('book', s.id, 'userplus', 'Book member', '', dead || full || coachOff(s) ? 'disabled' : ''))}${gateH('class.manage', ia('subAsk', s.id, 'swap', 'Assign substitute coach', '', dead ? 'disabled' : ''))}${gateH('class.manage', ia('cancelAsk', s.id, 'ban', 'Cancel session', 'dng', dead ? 'disabled' : ''))}</div>`;
 };
 const PGI = { first: 'M18 17l-5-5 5-5 M11 17l-5-5 5-5', prev: 'M15 18l-6-6 6-6', next: 'M9 18l6-6-6-6', last: 'M6 17l5-5-5-5 M13 17l5-5-5-5', down: 'M6 9l6 6 6-6', check: 'M20 6L9 17l-5-5' };
@@ -936,7 +984,7 @@ function attPage(s) {
 }
 function rosterPage(s) {
   const n = s.booked.length, full = n >= s.cap, vals = Object.values(s.att), pres = vals.filter(x => x === 'present').length, nos = vals.filter(x => x === 'noshow').length, pct = Math.min(100, Math.round(n / s.cap * 100));
-  const dead = sStatus(s)[0] === 'CANCELLED' || sStatus(s)[0] === 'COMPLETED';
+  const dead = sStatus(s)[0] === 'CANCELLED_BY_CLUB' || sStatus(s)[0] === 'COMPLETED';
   return `<div class="page-head"><div><button class="btn small" data-act="rosterBack">${ico('left')}Back to classes</button><h2 style="margin-top:10px">${esc(s.title)} \u00b7 Roster</h2><p class="muted">${show(s.date)} \u00b7 ${s.time}\u2013${sEnd(s)} \u00b7 ${esc(s.loc)} \u00b7 Coach ${esc(s.coach)}${s.subFor ? ' (substitute for ' + esc(s.subFor) + ')' : ''}</p></div>
     <div class="row-actions">${sPill(s)}${gateH('booking.create', `<button class="btn primary" data-act="book" data-id="${s.id}" ${dead || full ? 'disabled' : ''}>${ico('plus')}Book member</button>`)}</div></div>
   <div class="grid g4">${kpi('Booked seats', n + ' / ' + s.cap, full ? 'class is full' : (s.cap - n) + ' spots left')}${kpi('Present', pres, 'marked present')}${kpi('No-shows', nos, 'marked no-show')}${kpi('Waitlist', s.waitlist || 0, 'waiting for a spot')}</div>
@@ -951,12 +999,12 @@ function tabClasses() {
   const w = cwk(), label = show(w).slice(0, 6) + ' \u2013 ' + show(addDays(w, 6)), coaches = activeCoaches();
   const own = S.role === 'coach';
   return `<div class="page-head"><div><h2>${own ? 'My classes' : 'Classes'}</h2><p class="muted">${own ? 'Your own sessions \u2014 open a roster to mark attendance.' : 'Schedule classes and courts, manage coaches and watch capacity. Capacity is enforced on every booking.'}</p></div>
-    <div class="row-actions">${gateH('booking.create', `<button class="btn" data-act="quickBook">${ico('cal')}Quick book</button>`)}${gateH('class.manage', `<button class="btn primary" data-act="classNew">${ico('plus')}Create class</button>`)}</div></div>
+    <div class="row-actions">${S.role === 'admin' ? '' : gateH('booking.create', `<button class="btn" data-act="quickBook">${ico('cal')}Quick book</button>`)}${gateH('class.manage', `<button class="btn primary" data-act="classNew">${ico('plus')}Create class</button>`)}</div></div>
   <div class="grid g4">${kpi('Sessions this week', live.length, 'scheduled')}${kpi('Booked seats', taken + ' / ' + seats, 'across the week')}${kpi('Fill rate', seats ? Math.round(taken / seats * 100) + '%' : '\u2014', 'average capacity used')}${kpi('Cancelled', all.length - live.length, 'this week')}</div>
   <div class="card" style="margin-top:16px"><div class="cs-tool"><div class="cs-wk"><button class="icon-btn bd" data-act="cwk" data-id="-1" aria-label="Previous week">${ico('left')}</button><button class="btn small" data-act="cwk" data-id="0">Today</button><button class="icon-btn bd" data-act="cwk" data-id="1" aria-label="Next week">${ico('right')}</button><b class="cs-wl">${esc(label)}</b></div>
     <div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="cq" placeholder="Search class, coach, room" aria-label="Search sessions" value="${esc(ui.cq || '')}"></div>
     ${own ? '' : `<select id="ccoach" aria-label="Coach"><option value="">All coaches</option>${coaches.map(c => `<option ${ui.ccoach === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
-    ${own ? '' : `<select id="cstatus" aria-label="Status"><option value="">All statuses</option>${['OPEN', 'TEACHING NOW', 'FULL', 'COMPLETED', 'CANCELLED'].map(c => `<option ${ui.cstatus === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`}
+    ${own ? '' : `<select id="cstatus" aria-label="Status"><option value="">All statuses</option>${['SCHEDULED', 'TEACHING NOW', 'COMPLETED', 'CANCELLED_BY_CLUB'].map(c => `<option ${ui.cstatus === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`}
     <select id="ctype" aria-label="Type"><option value="">Classes &amp; courts</option><option ${ui.ctype === 'Class' ? 'selected' : ''} value="Class">Classes</option><option ${ui.ctype === 'Court' ? 'selected' : ''} value="Court">Courts</option></select>
     ${own ? '' : `<label class="cs-chk"><input type="checkbox" id="cdone" ${ui.cdone === true ? 'checked' : ''}>Show completed</label>`}
     <div class="cs-seg" role="group" aria-label="View">${(own ? [['card', 'Card', 'list'], ['cal', 'Calendar', 'cal']] : [['list', 'List', 'list'], ['cal', 'Calendar', 'cal']]).map(v => `<button type="button" class="${(ui.cview || (own ? 'card' : 'list')) === v[0] ? 'on' : ''}" aria-pressed="${(ui.cview || (own ? 'card' : 'list')) === v[0]}" data-act="cview" data-id="${v[0]}">${ico(v[2])}${v[1]}</button>`).join('')}</div></div></div>
@@ -1008,7 +1056,7 @@ function dClass() {
       ${c.recur ? `<div class="cs-f"><span>Repeat on</span><div class="cs-days">${days}</div><small class="muted">${occ.length ? occ.length + ' session' + (occ.length === 1 ? '' : 's') + ' from ' + show(occ[0]) + ' to ' + show(occ[occ.length - 1]) : 'No dates match these days in the range.'}</small></div>` : ''}
       ${banner}
       <div class="cs-sec">Eligible membership plans</div>
-      <div class="cs-pk" role="group" aria-label="Eligible plans">${S.tiers.filter(t => tierAt(t, c.branch)).map(chip).join('')}</div>
+      <div class="cs-pk" role="group" aria-label="Eligible plans">${S.tiers.filter(t => tierAt(t, c.branch) && (planOn(t) || c.plans.includes(t.name))).map(chip).join('')}</div>
       <div class="muted cs-s">Eligibility is based on an active membership only.</div>
       <div class="cs-ntf" role="note"><div class="cs-ntfh">${ico('check')}<b>Notifications sent automatically on Create</b></div>
         <div class="cs-ntfr"><span class="cs-ntfk">Coach</span><span><b>${esc(c.coach || 'Assigned coach')}</b> is told about the new class: ${esc(c.title.trim() || 'Class name')}, ${esc(first)}, ${esc(c.start)}\u2013${esc(c.end)}, ${esc(c.room)}.</span></div>
@@ -1039,8 +1087,8 @@ function mSub(id) {
 }
 function mCancelClass(id) {
   const s = session(id); if (!s) return '';
-  return alertDlg({ tone: 'warn', icon: 'alert', title: 'Cancel this session?', text: 'Cancelling marks the session CANCELLED and sends an alert to the coach and Front Desk. Members are not notified automatically.', target: adWho(`<span class="av">${ico('cal')}</span>`, s.title, show(s.date) + ' ' + s.time + '\u2013' + sEnd(s) + ' \u00b7 ' + esc(s.loc)),
-    extra: `<div class="cs-impact"><div><b>${s.booked.length}</b><span>booked members</span></div><div><b>${s.waitlist || 0}</b><span>on waitlist</span></div><div><b>Coach + Front Desk</b><span>alert recipients</span></div></div><div class="f" style="margin-top:12px"><label>Reason (included in the alert)<input type="text" id="cancelReason" value="${esc(ui.cancelReason || '')}" placeholder="e.g. Coach unavailable"></label></div>`, cancel: 'Keep session', act: 'cancelGo', id: s.id, confirm: 'Cancel session' });
+  return alertDlg({ tone: 'warn', icon: 'alert', title: 'Cancel this session?', text: 'Cancelling changes the status from SCHEDULED to CANCELLED_BY_CLUB and sends an alert to the coach and Front Desk. Members are not notified automatically.', target: adWho(`<span class="av">${ico('cal')}</span>`, s.title, show(s.date) + ' ' + s.time + '\u2013' + sEnd(s) + ' \u00b7 ' + esc(s.loc)),
+    extra: `<div class="cs-impact"><div><b>${s.booked.length}</b><span>booked members</span></div><div><b>${s.waitlist || 0}</b><span>on waitlist</span></div><div><b>Coach + Front Desk</b><span>alert recipients</span></div></div><div class="f" style="margin-top:12px"><label>Reason<select id="cancelCode">${CANCEL_REASONS.map(r => `<option ${ui.cancelCode === r ? 'selected' : ''}>${r}</option>`).join('')}</select></label><label>Details <span class="muted">(optional \u2014 required for Other)</span><input type="text" id="cancelReason" value="${esc(ui.cancelReason || '')}" placeholder="e.g. Coach has a fever, back next week"></label></div>`, cancel: 'Keep session', act: 'cancelGo', id: s.id, confirm: 'Cancel session' });
 }
 
 /* ---------- receipts & income ---------- */
@@ -1143,11 +1191,12 @@ const planUse = n => S.members.filter(m => m.tier === n).length, planPromos = n 
 function plansPane() {
   const cards = S.tiers.map(t => { const used = planUse(t.name), pr = planPromos(t.name), lock = used || pr || S.tiers.length <= 1;
     const why = S.tiers.length <= 1 ? 'At least one plan is required' : used ? used + ' member(s) are on this plan' : pr + ' promo(s) use this plan';
-    return `<div class="card pad plan-card"><div class="plan-head"><div><h3>${esc(t.name)}</h3><p class="muted sm">${esc(t.branch ? branchName(t.branch) : 'All branches')} · ${used} member${used === 1 ? '' : 's'}${pr ? ' · ' + pr + ' promo' + (pr === 1 ? '' : 's') : ''}</p></div><span class="row-actions">${gate('plan.manage', ia('planEdit', esc(t.name), 'edit', 'Edit ' + t.name))}${gate('plan.manage', ia('planDelAsk', esc(t.name), 'trash', lock ? 'Cannot delete: ' + why : 'Delete ' + t.name, 'dng', lock ? 'disabled' : ''))}</span></div>
+    const on = planOn(t);
+    return `<div class="card pad plan-card${on ? '' : ' off'}"><div class="plan-head"><div><h3>${esc(t.name)}${on ? '' : ' <span class="plan-off">Inactive</span>'}</h3><p class="muted sm">${esc(t.branch ? branchName(t.branch) : 'All branches')} · ${used} member${used === 1 ? '' : 's'}${pr ? ' · ' + pr + ' promo' + (pr === 1 ? '' : 's') : ''}</p></div><span class="row-actions">${can('plan.manage') ? `<label class="sw2" title="${on ? 'Active \u2014 click to turn off' : 'Inactive \u2014 click to turn on'}"><input type="checkbox" role="switch" ${on ? 'checked' : ''} data-act="planTog" data-id="${esc(t.name)}" aria-label="${esc(t.name)} active"><i></i></label>` : ''}${gate('plan.manage', ia('planEdit', esc(t.name), 'edit', 'Edit ' + t.name))}${gate('plan.manage', ia('planDelAsk', esc(t.name), 'trash', lock ? 'Cannot delete: ' + why : 'Delete ' + t.name, 'dng', lock ? 'disabled' : ''))}</span></div>
     <div style="margin:12px 0"><span style="font-size:28px;font-weight:700">${money(t.monthly)}</span><span class="muted"> / month</span><div class="muted">or ${money(t.yearly)} / year</div></div>
     <div class="sm" style="margin-top:10px">Max freeze: <b>${t.freezeMax} days</b> · Dependents: <b>${t.maxDeps}</b></div>
-    <div class="ent-sum"><h4>Access entitlements</h4><ul>${FAC.map(f => `<li><span>${esc(f.n)}</span><span>${entCell(entOf(t, f.k))}</span></li>`).join('')}</ul></div></div>`; }).join('');
-  return `<div class="pane-head"><p class="muted">${S.tiers.length} plans · prices, freeze limits and family quota apply everywhere straight away.</p>${gate('plan.manage', `<button class="btn primary" data-act="planNew">${ico('plus')}New plan</button>`)}</div><div class="grid g3">${cards}</div>`;
+    ${entList(t)}</div>`; }).join('');
+  return `<div class="pane-head"><p class="muted">${S.tiers.length} plans${S.tiers.some(t => !planOn(t)) ? ' (' + S.tiers.filter(planOn).length + ' active)' : ''} · prices, freeze limits and family quota apply everywhere straight away.</p>${gate('plan.manage', `<button class="btn primary" data-act="planNew">${ico('plus')}New plan</button>`)}</div><div class="grid g3">${cards}</div>`;
 }
 const pStatus = p => p.active === false ? ['INACTIVE', ''] : p.end < TODAY ? ['EXPIRED', 'bad'] : (p.limit != null && (p.used || 0) >= p.limit) ? ['EXHAUSTED', 'warn'] : p.start > TODAY ? ['SCHEDULED', 'info'] : ['ACTIVE', 'ok'];
 const promoList = () => { const q = (ui.pq || '').trim().toLowerCase(); return S.promos.filter(p => !q || (p.code + ' ' + p.name).toLowerCase().includes(q)); };
@@ -1170,7 +1219,7 @@ function promosPane() {
 /* ---------- access tracker, leakage & upsell (admin) ---------- */
 const evOf = v => v.type === 'IN' ? 'CHECK_IN' : v.type === 'OUT' ? 'CHECK_OUT' : 'DENIED';
 const evTone = v => v.type === 'DENIED' ? 'red' : v.type === 'OUT' ? 'blue' : v.ovr ? 'amber' : 'green';
-const reasonTone = r => (r === 'TIER_RESTRICTED' || r === 'QUOTA_EXCEEDED') ? 'amber' : 'red';
+const reasonTone = r => (r === 'TIER_RESTRICTED' || r === 'QUOTA_EXCEEDED' || r === 'OUTSIDE_HOURS') ? 'amber' : 'red';
 const sinceMs = n => Date.now() - n * 864e5;
 const deniedSince = n => VIS().filter(v => v.type === 'DENIED' && new Date(v.t).getTime() >= sinceMs(n));
 function accessStats() { const d7 = deniedSince(7), c = r => d7.filter(v => v.reason === r).length; return { total: d7.length, tier: c('TIER_RESTRICTED'), exp: c('EXPIRED'), frz: c('FROZEN'), quota: c('QUOTA_EXCEEDED'), ovr: S.overrides.filter(o => new Date(o.at).getTime() >= sinceMs(7)).length }; }
@@ -1193,15 +1242,17 @@ function leakWidget(compact) {
 }
 const tierLbl = n => String(n).replace(/^(\S+) (\S+)$/, '$1 ($2)');
 const entCell = e => {
-  const ok = '<span class="ent-ic ok">' + ico('tick') + '</span>', no = '<span class="ent-ic no">' + ico('x') + '</span>';
-  if (e.mode === 'none') return no;
-  if (e.mode === 'addon') return no + ' <span class="ent-t">(\u17ac Add-on)</span>';
-  if (e.mode === 'optional') return '<span class="ent-t opt">Optional</span>';
-  if (e.mode === 'included') return ok;
-  if (e.mode === 'unlimited') return ok + (e.note ? ' <span class="ent-t">' + esc(e.note) + '</span>' : ' <span class="ent-t">Unlimited</span>');
-  if (e.mode === 'priority') return '<span class="ent-t prio">' + esc(e.note || 'Priority') + '</span>';
-  return '<span class="ent-t lim">' + esc(e.note || 'Limited') + ' (\u17a7. ' + e.limit + 'x/' + perKh(e.per) + ')</span>';
+  const chip = (cls, icon, txt) => '<span class="ent-chip ' + cls + '">' + ico(icon) + esc(txt) + '</span>';
+  if (e.mode === 'none') return chip('none', 'x', 'Not included');
+  if (e.mode === 'addon') return chip('amber', 'plus', 'Add-on');
+  if (e.mode === 'optional') return chip('amber', 'plus', 'Optional');
+  if (e.mode === 'included') return chip('ok', 'tick', 'Included');
+  if (e.mode === 'unlimited') return chip('ok', 'tick', 'Unlimited');
+  if (e.mode === 'priority') return chip('blue', 'star', 'Priority');
+  return chip('amber', 'clock', e.limit + '\u00d7 / ' + (e.per === 'week' ? 'week' : e.per === 'day' ? 'day' : e.per === 'year' ? 'year' : 'month'));
 };
+const entNote = e => e.note ? '<small>' + esc(e.note) + '</small>' : '';
+const entList = t => '<div class="ent2"><h4>Access entitlements</h4><ul>' + FAC.map(f => { const e = entOf(t, f.k); return '<li><span class="ent-n"><b>' + esc(f.n) + '</b>' + entNote(e) + '</span>' + entCell(e) + '</li>'; }).join('') + '</ul></div>';
 const accessList = () => { const q = (ui.xq || '').trim().toLowerCase(), ev = ui.xev || 'all', rs = ui.xrs || 'all';
   return [...VIS()].sort((a, b) => b.t.localeCompare(a.t)).filter(v => (ev === 'all' || evOf(v) === ev) && (rs === 'all' || v.reason === rs) && (!q || (((member(v.memberId) || {}).name || '') + ' ' + v.memberId + ' ' + (v.door || '')).toLowerCase().includes(q))); };
 const apCell = door => { const f = facOfDoor(door); return f ? `<div class="b">${esc(f.n)}</div><div class="muted sm">${esc(f.door)}</div>` : `<div class="b">${esc(door || 'Main entrance')}</div><div class="muted sm">${door === 'Freeze request' ? 'Plan rule' : 'Club gate'}</div>`; };
@@ -1413,12 +1464,12 @@ function mDelClub(arg) {
 const ia = (act, id, icon, label, cls = '', extra = '') => `<button class="icon-btn ia ${cls}" data-act="${act}"${id != null ? ` data-id="${id}"` : ''} title="${esc(label)}" aria-label="${esc(label)}" ${extra}>${ico(icon)}</button>`;
 function mDelMembers() {
   const sel = memSel(), L = S.members.filter(m => sel[m.id]), kids = new Set(); L.forEach(m => deps(m.id).forEach(k => { if (!sel[k.id]) kids.add(k.id); }));
-  return alertDlg({ title: 'Delete ' + L.length + ' member' + (L.length === 1 ? '' : 's') + '?', text: `This permanently removes the selected members and their Club Access Cards${kids.size ? `, plus ${kids.size} linked dependent${kids.size === 1 ? '' : 's'}` : ''}. Class bookings are cancelled. This can\u2019t be undone.`, target: L.slice(0, 4).map(m => adWho(avatar(m), m.name, m.id)).join('') + (L.length > 4 ? `<div class="muted sm" style="padding-top:6px">and ${L.length - 4} more</div>` : ''), act: 'memDelSel', confirm: `${ico('trash')}Delete ${L.length}` });
+  return alertDlg({ title: 'Delete ' + L.length + ' member' + (L.length === 1 ? '' : 's') + '?', text: `This permanently removes the selected members and their Club Access Cards${kids.size ? `, plus ${kids.size} linked dependent${kids.size === 1 ? '' : 's'}` : ''}. Their invoices, visits, freeze requests and class bookings are deleted too. This can\u2019t be undone.`, target: L.slice(0, 4).map(m => adWho(avatar(m), m.name, m.id)).join('') + (L.length > 4 ? `<div class="muted sm" style="padding-top:6px">and ${L.length - 4} more</div>` : ''), act: 'memDelSel', confirm: `${ico('trash')}Delete ${L.length}` });
 }
 function mDelMember(id) {
   const m = member(id); if (!m) return '';
   const kids = deps(id);
-  return alertDlg({ title: 'Delete member?', text: `This permanently removes the member and their Club Access Card ${esc(m.card)}.${kids.length ? ` Their ${kids.length} linked dependent${kids.length === 1 ? '' : 's'} (${kids.map(k => esc(k.name)).join(', ')}) will be removed too.` : ''} Class bookings are cancelled. This can\u2019t be undone.`, target: adWho(avatar(m), m.name, m.id + ' \u00b7 ' + esc(main(m).tier)), act: 'memDel', id: m.id, confirm: `${ico('trash')}Delete member` });
+  return alertDlg({ title: 'Delete member?', text: `This permanently removes the member and their Club Access Card ${esc(m.card)}.${kids.length ? ` Their ${kids.length} linked dependent${kids.length === 1 ? '' : 's'} (${kids.map(k => esc(k.name)).join(', ')}) will be removed too.` : ''} Their invoices, visits, freeze requests and class bookings are deleted too. This can\u2019t be undone.`, target: adWho(avatar(m), m.name, m.id + ' \u00b7 ' + esc(main(m).tier)), act: 'memDel', id: m.id, confirm: `${ico('trash')}Delete member` });
 }
 function mDelUser(id) {
   const u = S.users.find(x => x.id === id); if (!u) return '';
@@ -1479,6 +1530,10 @@ const purgeMembers = gone => {
   S.visits = S.visits.filter(v => !gone.includes(v.memberId));
   S.overrides = (S.overrides || []).filter(o => !gone.includes(o.memberId));
   S.notifs = S.notifs.filter(n => !gone.includes(n.mid));
+  /* invoices / receipts billed to them, and the promo uses those invoices counted */
+  S.receipts.filter(r => gone.includes(r.memberId) && r.promoCode && (!r.status || r.status === 'PAID')).forEach(r => { const pr = S.promos.find(p => p.code === r.promoCode); if (pr) pr.used = Math.max(0, (pr.used || 0) - 1); });
+  S.receipts = S.receipts.filter(r => !gone.includes(r.memberId));
+  S.visits = S.visits.filter(v => !gone.includes(v.memberId));
 };
 /* Refund / void gives back what the invoice granted: the membership period (and plan) and the promo use. */
 function rollbackMembership(r) {
@@ -1540,7 +1595,8 @@ function dManage(id) {
     ${over}${tabs}<div class="dl-body mg-body">${tab === 'ov' ? overview : tab === 'sub' ? sub : bk}</div></aside>`;
 }
 /* ---------- Settings page: Profile / Account / Notifications / Appearance ---------- */
-const ST_TABS = [['profile', 'Profile', 'users'], ['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['appearance', 'Appearance', 'sliders']];
+const ST_TABS_ALL = [['profile', 'Profile', 'users'], ['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['appearance', 'Appearance', 'sliders'], ['hours', 'Club hours', 'clock', 'club.manage'], ['backup', 'Daily backup', 'sheet', 'club.manage']];
+const stTabs = () => ST_TABS_ALL.filter(t => !t[3] || can(t[3]));
 const NTYPE = { payment: ['Payments & refunds', 'Payments received, refunds and voided invoices'], promo: ['Promotions', 'Promo codes going live or ending'], checkin: ['Check-ins', 'Members tapping in at a gate'], checkout: ['Check-outs', 'Members tapping out'],
   alert: ['Alerts', 'Denied entries and suspended accounts'], freeze: ['Freeze requests', 'Requests waiting for a decision'], class: ['Class updates', 'Classes scheduled or cancelled'], user: ['Club & staff changes', 'Users, branches and rooms'] };
 const nfOn = type => !(prefs.notify && prefs.notify.off && prefs.notify.off[type]);
@@ -1599,12 +1655,37 @@ function stAppearance() {
       <div class="opt-grid lg-grid" role="radiogroup" aria-label="${esc(tr('Language'))}">${langCard('en', 'EN', 'English', 'Default')}${langCard('km', '\u1781\u17d2', '\u1781\u17d2\u1798\u17c2\u179a (Khmer)', 'Interface in Khmer')}</div></div>
     <div class="st-block"><div class="st-bh"><b>Layout</b></div><div class="st-list">${stRow('Compact sidebar', 'Show only icons in the sidebar to leave more room for content', stSwitch('sideTog', 'side', !!prefs.collapsed, 'Compact sidebar'))}</div></div>`;
 }
+
+const stTime = (name, v, dis) => '<input type="time" name="' + name + '" value="' + esc(v) + '" step="300" required ' + (dis ? 'disabled' : '') + '>';
+function stHours() {
+  const H = S.hours, g = H.global.map((d, i) => '<div class="hr-row' + (d.closed ? ' closed' : '') + '"><b>' + HDAYS_L[i] + '</b><span class="hr-t">' + stTime('go' + i, d.open) + '<i>to</i>' + stTime('gc' + i, d.close) + '</span><label class="sw2" title="Open this day"><input type="checkbox" role="switch" name="gon' + i + '" data-act="hrDay" ' + (d.closed ? '' : 'checked') + ' aria-label="' + HDAYS_L[i] + ' open"><i></i><span class="sw-t">' + (d.closed ? 'Closed' : 'Open') + '</span></label></div>').join('');
+  const z = FAC.map(f => { const zz = H.zones[f.k], eff = hoursText(hoursAt(f.k, new Date()));
+    return '<div class="zn' + (zz.follow ? ' follow' : '') + '"><div class="zn-h"><div><b>' + esc(f.n) + '</b><div class="muted sm">' + esc(f.door) + ' \u00b7 today: ' + esc(eff) + '</div></div><label class="sw2" title="Follow club hours"><input type="checkbox" role="switch" name="zf_' + f.k + '" data-act="zFollow" ' + (zz.follow ? 'checked' : '') + ' aria-label="' + esc(f.n) + ' follows club hours"><i></i><span class="sw-t">Club hours</span></label></div>'
+      + '<div class="z-custom"><div class="hr-t">' + stTime('zo_' + f.k, zz.open) + '<i>to</i>' + stTime('zc_' + f.k, zz.close) + '</div><div class="hr-days" role="group" aria-label="Open days">' + HDAYS.map((d, i) => '<label class="hr-d"><input type="checkbox" name="zd_' + f.k + '_' + i + '" ' + (zz.days.includes(i) ? 'checked' : '') + '><span>' + d + '</span></label>').join('') + '</div></div></div>'; }).join('');
+  return '<h3>Club hours</h3><p class="muted sm st-sub">When the club and each zone are open. A zone can never be open while the club is closed.</p>'
+    + '<form class="f st-form" data-form="stHours" autocomplete="off"><div class="st-block"><div class="st-bh"><b>Club global hours</b><span class="muted sm">Opening hours for the whole club, per day of the week.</span></div><div class="hr-list">' + g + '</div></div>'
+    + '<div class="st-block"><div class="st-bh"><b>Zone / facility hours</b><span class="muted sm">Leave on \u201cClub hours\u201d, or give a zone its own hours and open days.</span></div><div class="zn-list">' + z + '</div></div>'
+    + '<div class="st-list">' + stRow('Enforce hours at card gates', 'Deny card taps outside opening hours with the reason \u201cOutside hours\u201d. Off = hours are informational only.', '<label class="sw2"><input type="checkbox" role="switch" name="enforce" ' + (H.enforce ? 'checked' : '') + ' aria-label="Enforce hours"><i></i></label>') + '</div>'
+    + '<p class="err" data-err role="alert"></p><div class="row-actions"><button class="btn primary" type="submit">Save hours</button><button class="btn" type="button" data-act="hrReset">Reset to defaults</button></div></form>';
+}
+function stBackup() {
+  const b = S.backup, last = b.history[0], now = new Date(), due = !bkTodayAuto() && hhmm(now) < b.time ? 'today at ' + b.time : 'tomorrow at ' + b.time;
+  const cf = (a, id) => ui.bkAsk === a + id, btn = (a, id, icon, label, cls) => { const ask = cf(a, id); return ia(a, id, ask ? 'tick' : icon, ask ? 'Confirm ' + label.toLowerCase() : label, ask ? 'ok ask' : cls); };
+  const rows = b.history.map(h => '<tr><td><b>' + h.id + '</b><div class="muted sm">' + show(h.date) + ' ' + showT(h.at) + '</div></td><td><span class="cs-st ' + (h.kind === 'auto' ? 'blue' : 'grey') + '">' + (h.kind === 'auto' ? 'Daily' : 'Manual') + '</span></td><td>' + h.members + ' members \u00b7 ' + h.receipts + ' receipts<div class="muted sm">' + bkKb(h.size) + ' \u00b7 ' + esc(h.by) + '</div></td><td class="right"><span class="row-actions" style="justify-content:flex-end">' + ia('bkDl', h.id, 'download', 'Download backup') + btn('bkRestore', h.id, 'swap', 'Restore this backup', '') + btn('bkDel', h.id, 'trash', 'Delete backup', 'dng') + '</span></td></tr>').join('') || '<tr><td colspan="4" class="empty">No backups yet. Press \u201cBack up now\u201d.</td></tr>';
+  return '<h3>Daily backup</h3><p class="muted sm st-sub">A full snapshot of members, receipts, classes, plans and settings, kept in this browser. Download a copy to store it elsewhere.</p>'
+    + '<div class="bk-stat"><div><small>Last backup</small><b>' + (last ? show(last.date) + ' ' + showT(last.at) : 'Never') + '</b></div><div><small>Next daily backup</small><b>' + (b.enabled ? due : 'Off') + '</b></div><div><small>Stored</small><b>' + b.history.length + ' / ' + b.keep + '</b></div></div>'
+    + '<form class="f st-form" data-form="stBackup" autocomplete="off"><div class="st-list">' + stRow('Daily backup', 'Create a backup automatically once a day', '<label class="sw2"><input type="checkbox" role="switch" name="enabled" ' + (b.enabled ? 'checked' : '') + ' aria-label="Daily backup"><i></i></label>')
+    + stRow('Backup time', 'Runs the first time the app is open after this time', '<input type="time" name="time" value="' + esc(b.time) + '" required>')
+    + stRow('Keep backups', 'Older backups are removed automatically', '<select name="keep">' + [3, 7, 14, 30].map(n => '<option value="' + n + '" ' + (+b.keep === n ? 'selected' : '') + '>' + n + ' days</option>').join('') + '</select>') + '</div>'
+    + '<p class="err" data-err role="alert"></p><div class="row-actions"><button class="btn primary" type="submit">Save backup settings</button><button class="btn" type="button" data-act="bkNow">' + ico('sheet') + 'Back up now</button></div></form>'
+    + '<h4 class="st-h4">Backups</h4><div class="st-list bk-tbl"><table><thead><tr><th>Backup</th><th>Type</th><th>Contents</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+}
 function pSettings() {
-  const tab = ST_TABS.some(t => t[0] === ui.stab) ? ui.stab : 'profile';
-  const body = { profile: stProfile, account: stAccount, notifications: stNotifications, appearance: stAppearance }[tab]();
-  return `<div class="page-head"><div><h2>${esc(tr('Settings'))}</h2><p class="muted">Manage your profile, account, notifications and appearance.</p></div>
+  const tabs = stTabs(), tab = tabs.some(t => t[0] === ui.stab) ? ui.stab : 'profile';
+  const body = { profile: stProfile, account: stAccount, notifications: stNotifications, appearance: stAppearance, hours: stHours, backup: stBackup }[tab]();
+  return `<div class="page-head"><div><h2>${esc(tr('Settings'))}</h2><p class="muted">Manage your profile, account, notifications and appearance${can('club.manage') ? ', plus club opening hours and daily backups' : ''}.</p></div>
     <div class="row-actions"><button class="btn" data-act="settingsBack">${ico('arrowl')}Back</button></div></div>
-  <div class="st-wrap"><nav class="st-nav" role="tablist" aria-label="Settings sections">${ST_TABS.map(([k, l, ic]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="stab" data-id="${k}">${ico(ic)}<span>${esc(tr(l))}</span></button>`).join('')}</nav>
+  <div class="st-wrap"><nav class="st-nav" role="tablist" aria-label="Settings sections">${tabs.map(([k, l, ic]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="stab" data-id="${k}">${ico(ic)}<span>${esc(tr(l))}</span></button>`).join('')}</nav>
     <section class="card pad st-pane" role="tabpanel">${body}</section></div>`;
 }
 /* ---------- sign-in: demo-only client-side check. Real authentication must be done on the backend. ---------- */
@@ -1670,7 +1751,7 @@ function qbMembers() {
 }
 function qbSessions(m) {
   const q = ui.qb || {}, end = addDays(TODAY, 14), sq = (q.sq || '').trim().toLowerCase();
-  const list = classScope().filter(x => x.date <= end && ['OPEN', 'FULL'].includes(sStatus(x)[0]) && (!q.type || x.type === q.type) && (!q.avail || !qbReason(x, m)) && (!sq || [x.title, x.coach, x.loc].join(' ').toLowerCase().includes(sq))).sort((p, r) => (p.date + p.time).localeCompare(r.date + r.time)).slice(0, 40);
+  const list = classScope().filter(x => x.date <= end && sStatus(x)[0] === 'SCHEDULED' && (!q.type || x.type === q.type) && (!q.avail || !qbReason(x, m)) && (!sq || [x.title, x.coach, x.loc].join(' ').toLowerCase().includes(sq))).sort((p, r) => (p.date + p.time).localeCompare(r.date + r.time)).slice(0, 40);
   if (!list.length) return `<div class="qb-empty">${ico('cal')}<b>No sessions found</b><span>Try another filter or clear the search.</span></div>`;
   let day = '';
   return list.map(x => { const r = qbReason(x, m), left = x.cap - x.booked.length, pct = Math.min(100, Math.round(x.booked.length / x.cap * 100)), head = x.date !== day ? (day = x.date, `<div class="qb-day">${x.date === TODAY ? 'Today' : x.date === addDays(TODAY, 1) ? 'Tomorrow' : dayName(x.date)} <span>${show(x.date)}</span></div>`) : '';
@@ -1711,6 +1792,7 @@ function dPlan(name) {
     <form class="dl-form" data-form="plan" data-id="${esc(name || '')}" autocomplete="off"><div class="dl-body f dsecs">
       <section class="dsec"><h4>Details</h4>
         <label>Plan name *<input type="text" name="nm" value="${esc(t.name)}" maxlength="24" placeholder="e.g. Student, Corporate" ${isNew ? '' : 'readonly'}>${isNew ? '' : '<span class="hint">The name can\u2019t be changed after the plan is created.</span>'}</label></section>
+      <section class="dsec"><h4>Status</h4><div class="sr-row"><div><b>Active</b><div class="muted sm">Inactive plans are hidden from checkout, renewals and new classes. Current members keep their plan.</div></div><label class="sw2"><input type="checkbox" name="active" role="switch" data-act="plActive" ${planOn(t) ? 'checked' : ''} aria-label="Active"><i></i><span id="plActLbl" class="sw-t">${planOn(t) ? 'Active' : 'Inactive'}</span></label></div></section>
       <section class="dsec"><h4>Branch</h4><label>Available at<select name="branch">${branchOpts(t.branch || '', 'All branches')}</select><span class="hint">The plan is offered at this branch only. "All branches" offers it everywhere.</span></label></section>
       <section class="dsec"><h4>Pricing</h4>
         <div class="pk-g2"><label>Monthly ($)<input type="number" name="monthly" min="1" step="0.01" value="${t.monthly}"></label><label>Yearly ($)<input type="number" name="yearly" min="1" step="0.01" value="${t.yearly}"></label></div>
@@ -1736,7 +1818,7 @@ function dPromo(id) {
   const p = id ? S.promos.find(x => x.id === id) : { name: '', code: '', plans: [], term: 'any', type: 'percent', value: 10, start: TODAY, end: addDays(TODAY, 30), active: true, used: 0, limit: null };
   const seg = (name, cur, items, act) => `<div class="seg2" role="group" data-seg="${name}">${items.map(([v, l]) => `<button type="button" class="${cur === v ? 'on' : ''}" aria-pressed="${cur === v}" data-act="${act}" data-id="${v}">${l}</button>`).join('')}</div>`;
   const chip = (key, label, on, cls) => `<button type="button" class="chipx ${cls || ''} ${on ? 'on' : ''}" role="checkbox" aria-checked="${on}" data-act="prPlan" data-id="${esc(key)}">${on ? ico('tick') : ''}${esc(label)}</button>`;
-  const chips = chip('__all', 'All plans', !p.plans.length, 'all') + S.tiers.map(t => chip(t.name, t.name, p.plans.includes(t.name))).join('');
+  const chips = chip('__all', 'All plans', !p.plans.length, 'all') + S.tiers.filter(t => planOn(t) || p.plans.includes(t.name)).map(t => chip(t.name, t.name, p.plans.includes(t.name))).join('');
   const title = id ? 'Edit promo code' : 'Create promo code';
   return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${title}">
     <header class="dl-head"><div><h2>${title}</h2><p class="muted sm">Discounts apply to the plan price at checkout. Front Desk sees the code once it is live.</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
@@ -1834,7 +1916,14 @@ document.addEventListener('click', ev => {
     case 'toggleNotif': ui.notifOpen = !ui.notifOpen; ui.notifShown = 5; ui.profileOpen = false; renderTop(); break;
     case 'toggleProfile': ui.sub = null; ui.profileOpen = !ui.profileOpen; ui.notifOpen = false; renderTop(); if (ui.profileOpen) { const mi = $('.menu .menu-item'); if (mi) mi.focus(); } break;
     case 'settings': ui.profileOpen = false; ui.sub = null; ui.settingsPage = true; ui.profile = null; ui.rosterId = null; ui.attId = null; ui.modal = null; ui.drawer = null; closeNav(); render(); window.scrollTo(0, 0); break;
-    case 'stab': ui.stab = id; render(); break;
+    case 'stab': ui.stab = id; ui.bkAsk = ''; render(); break;
+    case 'hrDay': { const r = el.closest('.hr-row'); if (r) { r.classList.toggle('closed', !el.checked); const l = r.querySelector('.sw-t'); if (l) l.textContent = el.checked ? 'Open' : 'Closed'; } break; }
+    case 'zFollow': { const z = el.closest('.zn'); if (z) z.classList.toggle('follow', el.checked); break; }
+    case 'hrReset': { if (!can('club.manage')) return; S.hours = defaultHours(); S.hours.zones = {}; FAC.forEach(f => { S.hours.zones[f.k] = { follow: true, open: '06:00', close: '21:00', days: [0, 1, 2, 3, 4, 5, 6] }; }); audit('Settings', 'Club hours reset', 'Default opening hours restored'); toast('Hours reset to defaults.', 'info'); render(); break; }
+    case 'bkNow': { if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); const r = makeBackup('manual'); if (!r) return toast('Not enough browser storage for a backup. Delete an old one or download it first.', 'err'); audit('Settings', 'Backup created', r.id + ' \u00b7 ' + bkKb(r.size) + ' \u00b7 ' + r.members + ' members'); toast('Backup ' + r.id + ' created.', 'info'); render(); break; }
+    case 'bkDl': { if (!can('club.manage')) return; const h = S.backup.history.find(x => x.id === id), j = h && localStorage.getItem(BK_PREFIX + id); if (!j) return toast('That backup is no longer stored in this browser.', 'err'); downloadBlob(new Blob([j], { type: 'application/json' }), 'riverside-mms-' + id + '-' + h.date + '.json'); toast('Backup downloaded.', 'info'); break; }
+    case 'bkDel': { if (!can('club.manage')) return; const key = 'bkDel' + id; if (ui.bkAsk !== key) { ui.bkAsk = key; render(); break; } ui.bkAsk = ''; S.backup.history = S.backup.history.filter(x => x.id !== id); try { localStorage.removeItem(BK_PREFIX + id); } catch (e) { /* ignore */ } audit('Settings', 'Backup deleted', id); toast('Backup deleted.', 'info'); render(); break; }
+    case 'bkRestore': { if (!can('club.manage')) return; const key = 'bkRestore' + id; if (ui.bkAsk !== key) { ui.bkAsk = key; render(); break; } ui.bkAsk = ''; const j = localStorage.getItem(BK_PREFIX + id); if (!j) return toast('That backup is no longer stored in this browser.', 'err'); let snap; try { snap = JSON.parse(j); } catch (e) { return toast('That backup is damaged.', 'err'); } const keep = { backup: S.backup, role: S.role, me: S.me }; S = Object.assign(snap, keep); S.hours = S.hours || defaultHours(); audit('Settings', 'Backup restored', id); save(); ui.kiosk = null; ui.modal = null; ui.drawer = null; ui.profile = null; ui.msel = {}; toast('Restored ' + id + '.', 'info'); render(); break; }
     case 'nfTog': { prefs.notify = prefs.notify || { toast: true, off: {} }; prefs.notify.off = prefs.notify.off || {}; if (id === '*') prefs.notify.toast = el.checked; else { if (el.checked) delete prefs.notify.off[id]; else prefs.notify.off[id] = true; } savePrefs(); if (id === '*') render(); break; }
     case 'sideTog': prefs.collapsed = el.checked; savePrefs(); applyCollapsed(); renderTop(); break;
     case 'settingsBack': ui.settingsPage = false; render(); window.scrollTo(0, 0); break;
@@ -1892,8 +1981,8 @@ document.addEventListener('click', ev => {
     case 'subAsk': if (can('class.manage')) { ui.subCoach = ''; ui.subQ = ''; ui.subAvail = false; ui.modal = { type: 'sub', id }; render(); } break;
     case 'subPick': ui.subCoach = id; render(); break;
     case 'subGo': { if (!can('class.manage')) return; const s = session(id), nc = ui.subCoach; if (!s || !nc) return; const old = s.coach; if (!s.subFor) s.subFor = old; s.coach = nc; audit('Classes', 'Coach substituted', s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + ' \u00b7 ' + old + ' to ' + nc, null, ['-coach: ' + old, '+coach: ' + nc]); S.notifs.unshift({ id: 'N' + (S.seq.notif++), type: 'class', title: 'Substitute coach assigned', body: s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + '\u2013' + sEnd(s) + ' \u00b7 ' + s.loc + ' \u00b7 Coach ' + nc + ' \u00b7 Replaces ' + old, branch: roomBranch(s.loc), mid: '', coach: nc, from: old, t: new Date().toISOString(), read: false }); S.notifs = S.notifs.slice(0, 60); toast(nc + ' now teaches ' + s.title + '.'); ui.modal = null; render(); break; }
-    case 'cancelAsk': if (can('class.manage')) { ui.cancelReason = ''; ui.modal = { type: 'cancelClass', id }; render(); } break;
-    case 'cancelGo': { if (!can('class.manage')) return; const s = session(id); if (!s) return; const why = (ui.cancelReason || '').trim(); const voided = s.booked.slice(), nb = voided.length; s.cancelled = true; s.cancelReason = why; s.voided = voided; s.booked = []; s.waitlist = 0; s.att = {}; audit('Classes', 'Class cancelled', s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + (why ? ' \u00b7 ' + why : '') + ' \u00b7 ' + nb + ' booking' + (nb === 1 ? '' : 's') + ' cancelled', null, ['-status: scheduled', '+status: cancelled', '-bookings: ' + nb]); S.notifs.unshift({ id: 'N' + (S.seq.notif++), type: 'class', title: 'Class cancelled', body: s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + ' \u00b7 Coach ' + s.coach + (why ? ' \u00b7 ' + why : '') + ' \u00b7 ' + nb + ' booking' + (nb === 1 ? '' : 's') + ' cancelled', branch: roomBranch(s.loc), mid: '', coach: s.coach, t: new Date().toISOString(), read: false }); S.notifs = S.notifs.slice(0, 60); toast(s.title + ' cancelled.', 'info'); ui.modal = null; render(); break; }
+    case 'cancelAsk': if (can('class.manage')) { ui.cancelReason = ''; ui.cancelCode = CANCEL_REASONS[0]; ui.modal = { type: 'cancelClass', id }; render(); } break;
+    case 'cancelGo': { if (!can('class.manage')) return; const s = session(id); if (!s) return; const code = CANCEL_REASONS.includes(ui.cancelCode) ? ui.cancelCode : CANCEL_REASONS[0], note = (ui.cancelReason || '').trim(); if (code === 'Other' && !note) return toast('Please describe the reason for cancelling.', 'err'); const why = code === 'Other' ? note : code + (note ? ' \u2014 ' + note : ''); const voided = s.booked.slice(), nb = voided.length; s.cancelled = true; s.status = 'CANCELLED_BY_CLUB'; s.cancelCode = code; s.cancelReason = why; s.voided = voided; s.booked = []; s.waitlist = 0; s.att = {}; audit('Classes', 'Class cancelled', s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + (why ? ' \u00b7 ' + why : '') + ' \u00b7 ' + nb + ' booking' + (nb === 1 ? '' : 's') + ' cancelled', null, ['-status: SCHEDULED', '+status: CANCELLED_BY_CLUB', '-bookings: ' + nb]); S.notifs.unshift({ id: 'N' + (S.seq.notif++), type: 'class', title: 'Class cancelled', body: s.title + ' \u00b7 ' + show(s.date) + ' ' + s.time + ' \u00b7 Coach ' + s.coach + (why ? ' \u00b7 ' + why : '') + ' \u00b7 ' + nb + ' booking' + (nb === 1 ? '' : 's') + ' cancelled', branch: roomBranch(s.loc), mid: '', coach: s.coach, t: new Date().toISOString(), read: false }); S.notifs = S.notifs.slice(0, 60); toast(s.title + ' cancelled.', 'info'); ui.modal = null; render(); break; }
     case 'book': { const s = session(id); if (s.cancelled) return toast(`${s.title} is cancelled.`, 'err'); if (s.booked.length >= s.cap) return toast(`${s.title} is full (${s.cap}/${s.cap}).`, 'err'); if (can('booking.create')) openModal('book', id); break; }
     case 'roster': if (can('roster.view')) { ui.modal = null; ui.attId = null; ui.rosterId = id; ui.rq = ''; ui.rsort = null; ui.rkEdit = null; pgReset('roster'); pgState('roster').menu = false; if (RBAC.tabAllowed(S.role, 'bookings')) ui.tab = 'bookings'; render(); window.scrollTo(0, 0); } break;
     case 'attList': if (can('roster.view')) { ui.modal = null; ui.rosterId = null; ui.attId = id; ui.atq = ''; if (RBAC.tabAllowed(S.role, 'bookings')) ui.tab = 'bookings'; render(); window.scrollTo(0, 0); } break;
@@ -1907,7 +1996,7 @@ document.addEventListener('click', ev => {
     case 'memSelAll': { const sel = memSel(), pg = pgSlice('members', memList()).list, all = pg.length && pg.every(m => sel[m.id]); pg.forEach(m => { if (all) delete sel[m.id]; else sel[m.id] = true; }); memRefresh(); break; }
     case 'rsort': { const cur = ui.rsort || { k: 'n', dir: 1 }; ui.rsort = { k: id, dir: cur.k === id ? -cur.dir : 1 }; pgReset('roster'); rosRefresh(); break; }
     case 'rkEdit': { if (!can('attendance.mark')) return; ui.rkEdit = id; rosRefresh(); const inp = $('#rkIn'); if (inp) { inp.focus(); inp.select(); } break; }
-    case 'msort': { const cur = ui.msort || { k: 'name', dir: 1 }; ui.msort = { k: id, dir: cur.k === id ? -cur.dir : 1 }; pgReset('members'); memRefresh(); break; }
+    case 'msort': { const cur = ui.msort || { k: 'new', dir: -1 }; ui.msort = { k: id, dir: cur.k === id ? -cur.dir : 1 }; pgReset('members'); memRefresh(); break; }
     case 'memDelSelAsk': if (!can('member.delete')) return toast(RBAC.needAction('member.delete'), 'err'); if (memSelN()) openModal('delMembers', ''); break;
     case 'memDelSel': { if (!can('member.delete')) return; const sel = memSel(), ids = S.members.filter(x => sel[x.id]).map(x => x.id); if (!ids.length) { ui.modal = null; render(); return; } const gone = [...new Set(ids.concat(...ids.map(i => deps(i).map(k => k.id))))], names = S.members.filter(x => ids.includes(x.id)).map(x => x.name); S.members = S.members.filter(x => !gone.includes(x.id)); S.freezes = S.freezes.filter(f => !gone.includes(f.memberId)); S.sessions.forEach(x => { x.booked = x.booked.filter(b => !gone.includes(b)); gone.forEach(g => delete x.att[g]); }); purgeMembers(gone); ui.msel = {}; audit('Members', ids.length + ' members deleted', names.slice(0, 4).join(', ') + (names.length > 4 ? ' +' + (names.length - 4) : '') + (gone.length > ids.length ? ' \u00b7 +' + (gone.length - ids.length) + ' dependents' : ''), null, ids.map(i => '-member: ' + i)); toast(ids.length + ' member' + (ids.length === 1 ? '' : 's') + ' deleted.', 'info'); ui.modal = null; render(); break; }
     case 'per': ui.rng = id; if (id === 'custom' && !ui.pfrom) { ui.pfrom = addDays(TODAY, -6); ui.pto = TODAY; } render(); break;
@@ -1937,6 +2026,8 @@ document.addEventListener('click', ev => {
     case 'rmDelAsk': if (!can('club.manage')) { toast(RBAC.needAction('club.manage'), 'err'); break; } { const [bq, rq] = id.split('|'), rm = ((S.branches.find(x => x.id === bq) || { rooms: [] }).rooms.find(x => x.id === rq)) || null, u = rm ? roomUse(rm.name) : ''; if (u) { toast(u, 'err'); break; } } openModal('delClub', 'r:' + id); break;
     case 'rmDel': { if (!can('club.manage')) return; const [bid, rid] = id.split('|'), b = S.branches.find(x => x.id === bid); if (b) { const r = b.rooms.find(x => x.id === rid); { const u = r ? roomUse(r.name) : ''; if (u) { ui.modal = null; render(); return toast(u, 'err'); } } b.rooms = b.rooms.filter(x => x.id !== rid); if (r) notify('user', 'Room deleted', r.name + ' \u00b7 ' + b.name); } ui.modal = null; render(); break; }
     case 'rmTog': { if (!can('club.manage')) return; const [bid, rid] = id.split('|'), r = (S.branches.find(x => x.id === bid) || { rooms: [] }).rooms.find(x => x.id === rid); if (r) { r.state = r.state === 'maintenance' ? 'active' : 'maintenance'; audit('Club', r.state === 'maintenance' ? 'Room set to Maintenance' : 'Room set to Active', r.name, null, ['-state: ' + (r.state === 'maintenance' ? 'active' : 'maintenance'), '+state: ' + r.state]); toast(r.name + ' set to ' + (r.state === 'maintenance' ? 'Maintenance.' : 'Active.')); render(); } break; }
+    case 'planTog': { if (!can('plan.manage')) return; const t = tier(id); if (!t) break; if (planOn(t) && S.tiers.filter(planOn).length <= 1) { toast('At least one plan must stay active.', 'err'); render(); break; } t.active = !planOn(t); audit('Plans & promos', t.active ? 'Plan turned on' : 'Plan turned off', t.name, null, ['-active: ' + !t.active, '+active: ' + t.active]); toast(t.name + (t.active ? ' is active \u2014 available at checkout.' : ' is inactive \u2014 hidden from checkout.'), 'info'); render(); break; }
+    case 'plActive': { const l = $('#plActLbl'); if (l) l.textContent = el.checked ? 'Active' : 'Inactive'; break; }
     case 'planNew': if (can('plan.manage')) { ui.modal = null; ui.drawer = { type: 'plan', id: '' }; ui.dfocus = true; render(); } break;
     case 'planEdit': if (can('plan.manage')) { ui.modal = null; ui.drawer = { type: 'plan', id }; ui.dfocus = true; render(); } break;
     case 'planDelAsk': { if (!can('plan.manage')) return toast(RBAC.needAction('plan.manage'), 'err'); if (planUse(id) || planPromos(id) || S.tiers.length <= 1) return toast('This plan is in use and cannot be deleted.', 'err'); openModal('delPlan', id); break; }
@@ -2008,6 +2099,20 @@ document.addEventListener('submit', ev => {
   const f = ev.target.closest('form[data-form]'); if (!f) return;
   ev.preventDefault();
   const k = f.dataset.form, E = f.elements;
+  if (k === 'stHours') {
+    if (!can('club.manage')) return;
+    const g = []; for (let i = 0; i < 7; i++) { const o = E['go' + i].value, c = E['gc' + i].value, open = E['gon' + i].checked; if (open && !(o && c && o < c)) return err(f, HDAYS_L[i] + ': closing time must be after opening time.'); g.push({ open: o || '05:30', close: c || '22:00', closed: !open }); }
+    const zones = {}; for (const fc of FAC) { const follow = E['zf_' + fc.k].checked, o = E['zo_' + fc.k].value, c = E['zc_' + fc.k].value, days = HDAYS.map((d, i) => i).filter(i => E['zd_' + fc.k + '_' + i].checked); if (!follow) { if (!(o && c && o < c)) return err(f, fc.n + ': closing time must be after opening time.'); if (!days.length) return err(f, fc.n + ': pick at least one open day.'); } zones[fc.k] = { follow, open: o || '06:00', close: c || '21:00', days: days.length ? days : [0, 1, 2, 3, 4, 5, 6] }; }
+    const was = JSON.stringify(S.hours); S.hours = { enforce: E.enforce.checked, global: g, zones };
+    audit('Settings', 'Club hours updated', 'Global and zone opening hours' + (S.hours.enforce ? ' \u00b7 enforced at gates' : ''), null, was !== JSON.stringify(S.hours) ? ['-hours: previous', '+hours: updated'] : undefined);
+    toast('Club hours saved.'); render(); return;
+  }
+  if (k === 'stBackup') {
+    if (!can('club.manage')) return;
+    const b = S.backup, was = [b.enabled, b.time, b.keep].join('/'); b.enabled = E.enabled.checked; b.time = E.time.value || '02:00'; b.keep = +E.keep.value || 7; bkPrune();
+    audit('Settings', 'Backup settings updated', (b.enabled ? 'Daily at ' + b.time : 'Daily backup off') + ' \u00b7 keep ' + b.keep + ' days', null, was !== [b.enabled, b.time, b.keep].join('/') ? ['-backup: ' + was, '+backup: ' + [b.enabled, b.time, b.keep].join('/')] : undefined);
+    runDailyBackup(); toast('Backup settings saved.'); render(); return;
+  }
   if (k === 'stProfile') {
     const u = myUser(); if (!u) return; const em = E.email.value.trim(), ph = E.phone.value.trim();
     if (em && !/^\S+@\S+\.\S+$/.test(em)) return err(f, 'Enter a valid email address.');
@@ -2182,7 +2287,8 @@ document.addEventListener('submit', ev => {
     const ent = {}; for (const fc of FAC) { const mode = E['mode_' + fc.k].value, lim = Math.floor(+E['lim_' + fc.k].value), note = E['note_' + fc.k].value.trim(); if (mode === 'limited' && !(lim >= 1)) return err(f, `Enter a limit for ${fc.n}.`); ent[fc.k] = Object.assign({ mode }, mode === 'limited' ? { limit: lim, per: E['per_' + fc.k].value } : {}, note ? { note } : {}); }
     const pb = E.branch ? E.branch.value : ''; if (pb && !S.branches.some(b => b.id === pb)) return err(f, 'Choose a valid branch.');
     if (pb && !isNew) { const other = S.members.filter(x => !x.parentId && x.tier === t.name && (x.branch || primaryBranch().id) !== pb).length; if (other) return err(f, other + ' member' + (other === 1 ? '' : 's') + ' in other branches still use this plan. Move them first or keep it available at all branches.'); }
-    const data = { branch: pb, monthly: mo, yearly: yr, freezeMax: +E.freezeMax.value, maxDeps: Math.floor(+E.maxDeps.value), ent, courts: !['none', 'addon'].includes(ent.courts.mode) };
+    if (!E.active.checked && S.tiers.filter(x => planOn(x) && x !== t).length < 1) return err(f, 'At least one plan must stay active.');
+    const data = { active: E.active.checked, branch: pb, monthly: mo, yearly: yr, freezeMax: +E.freezeMax.value, maxDeps: Math.floor(+E.maxDeps.value), ent, courts: !['none', 'addon'].includes(ent.courts.mode) };
     if (isNew) { S.tiers.push(Object.assign({ name: nm }, data)); notify('plan', 'Plan created', nm + ' \u00b7 ' + money(mo) + '/mo'); toast(nm + ' plan created.'); }
     else { const was = t.monthly != null ? t.monthly : t.price; Object.assign(t, data); audit('Plans & promos', 'Plan updated', t.name + ' \u00b7 ' + money(mo) + ' / month', null, was != null && was !== mo ? ['-price: ' + money(was) + ' / month', '+price: ' + money(mo) + ' / month'] : undefined); toast(t.name + ' plan saved.'); }
     ui.modal = null; ui.drawer = null; render(); return;
@@ -2242,6 +2348,7 @@ document.addEventListener('change', ev => {
   if (t.id === 'pfrom' || t.id === 'pto') { if (t.value) { ui[t.id] = t.value; render(); } return; }
   if (t.id === 'xev' || t.id === 'xrs') { ui[t.id] = t.value; pgReset('access'); pgRefresh('access'); return; }
   if (t.name && t.name.startsWith('mode_') && t.closest('.ent-row')) { const row = t.closest('.ent-row'), on = t.value === 'limited', li = row.querySelector('input[type=number]'); li.disabled = !on; row.querySelector('select[name^=per_]').disabled = !on; if (on && !li.value) li.value = 2; return; }
+  if (t.id === 'cancelCode') { ui.cancelCode = t.value; return; }
   if (t.id === 'ccoach' || t.id === 'cstatus' || t.id === 'ctype') { ui[t.id] = t.value; ui.cpage = 1; $('#cbody').innerHTML = classBody(); return; }
   if (t.id === 'cdone') { ui.cdone = t.checked; ui.cpage = 1; render(); return; }
   if (t.dataset.cf && ui.cf) { const k = t.dataset.cf; ui.cf[k] = t.value; if (k === 'date' && (!ui.cf.recur || !ui.cf.endDate || ui.cf.endDate < t.value)) ui.cf.endDate = ui.cf.recur ? addDays(t.value, 27) : t.value; if (k === 'branch') { const rs = classRooms(t.value), cs = branchCoaches(t.value); ui.cf.room = rs[0] || ''; if (!cs.includes(ui.cf.coach)) ui.cf.coach = cs[0] || ''; ui.cf.plans = ui.cf.plans.filter(p => { const tt = tier(p); return tt && tierAt(tt, t.value); }); if (!ui.cf.plans.length) ui.cf.plans = S.tiers.filter(tt => tierAt(tt, t.value)).map(tt => tt.name); rerenderDrawer(); return; }
@@ -2260,7 +2367,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.ob) {
     if (LIVE_FIELDS.has(t.dataset.ob)) return;
     const f = t.dataset.ob, ob = ui.ob; ob[f] = t.value; ui.obErr = [];
-    if (f === 'branch') { const av = S.tiers.filter(x => tierAt(x, ob.branch)); if (av.length && !av.some(x => x.name === ob.plan)) ob.plan = av[0].name; }
+    if (f === 'branch') { const av = S.tiers.filter(x => tierAt(x, ob.branch) && planOn(x)); if (av.length && !av.some(x => x.name === ob.plan)) ob.plan = av[0].name; }
     if (f === 'plan' || f === 'term' || f === 'mode' || f === 'branch') {
       const tt = tier(ob.plan); ob.deps = ob.deps.slice(0, tt.maxDeps);
       if (ob.promo && !applicablePromos(ob.plan, ob.term).some(p => p.id === ob.promo)) ob.promo = '';
@@ -2274,6 +2381,7 @@ document.addEventListener('change', ev => {
 });
 
 /* live demo feed: a random ACTIVE member taps their card every ~28s */
+setInterval(() => { if (runDailyBackup() && ui.settingsPage && ui.stab === 'backup') render(); }, 60000);
 setInterval(() => {
   if (!ui.live || document.hidden) return;
   const pool = MEMS().filter(m => m.card && status(m) === 'ACTIVE'); if (!pool.length) return;
