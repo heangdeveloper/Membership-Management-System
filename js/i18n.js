@@ -210,3 +210,54 @@ I18N.add({ 'Attended': 'បានចូលរៀន', 'Click a day to mark it: p
 I18N.add({ 'Member ID': 'លេខសម្គាល់សមាជិក', 'Remark': 'កំណត់សម្គាល់', 'Add a remark': 'បន្ថែមកំណត់សម្គាល់' });
 I18N.add({ 'Search member, phone, remark': 'ស្វែងរកសមាជិក ទូរសព្ទ កំណត់សម្គាល់', 'Search roster': 'ស្វែងរកក្នុងបញ្ជីឈ្មោះ' });
 I18N.add({ 'View attendance list (start to end date)': 'មើលបញ្ជីវត្តមាន (ថ្ងៃចាប់ផ្តើមដល់ថ្ងៃបញ្ចប់)', 'Attendance': 'វត្តមាន', 'Attended': 'បានចូលរៀន', 'Course days': 'ថ្ងៃសិក្សា', 'Present marks': 'ការកត់ត្រាវត្តមាន', 'Attendance rate': 'អត្រាវត្តមាន', 'Open roster': 'បើកបញ្ជីឈ្មោះ', 'Search member, phone': 'ស្វែងរកសមាជិក ទូរសព្ទ', 'Click a day to mark it: present, then no-show, then clear. Days that have not started are locked. Hover a day for the check-in time.': 'ចុចលើថ្ងៃដើម្បីកត់ត្រា៖ មានវត្តមាន បន្ទាប់មកអវត្តមាន រួចសម្អាត។ ថ្ងៃដែលមិនទាន់ចាប់ផ្តើមត្រូវបានចាក់សោ។ ដាក់ទស្សន៍ទ្រនិចលើថ្ងៃដើម្បីមើលម៉ោងចូល។' });
+
+I18N.add({ 'IN PROGRESS': 'កំពុងបង្រៀន' });
+
+I18N.add({ 'Edit class': 'កែប្រែថ្នាក់', 'Save changes': 'រក្សាទុកការផ្លាស់ប្តូរ', 'Date': 'កាលបរិច្ឆេទ', 'Class updated': 'ថ្នាក់ត្រូវបានកែប្រែ', 'Click to edit this class': 'ចុចដើម្បីកែប្រែថ្នាក់នេះ', 'A class stays in its branch.': 'ថ្នាក់នៅក្នុងសាខាដដែល។', 'Only upcoming or in-progress classes can be edited.': 'អាចកែប្រែបានតែថ្នាក់ដែលនឹងមកដល់ ឬកំពុងបង្រៀនប៉ុណ្ណោះ។', 'Change the schedule, room, coach or capacity. Booked members keep their bookings. Conflicts are checked automatically.': 'ប្តូរកាលវិភាគ បន្ទប់ គ្រូបង្វឹក ឬសមត្ថភាព។ សមាជិកដែលបានកក់រក្សាការកក់។ ការប៉ះទង្គិចត្រូវបានពិនិត្យដោយស្វ័យប្រវត្តិ។', 'Notifications sent automatically on Save': 'ការជូនដំណឹងត្រូវបានផ្ញើដោយស្វ័យប្រវត្តិពេលរក្សាទុក', 'Told what changed. Booked members keep their bookings.': 'បានប្រាប់អំពីអ្វីដែលផ្លាស់ប្តូរ។ សមាជិកដែលបានកក់រក្សាការកក់។' });
+
+I18N.add({ 'Export to Excel': 'នាំចេញជា Excel' });
+I18N.add({
+  'Checkout discounts': 'ការបញ្ចុះតម្លៃពេលទូទាត់',
+  'Add discount': 'បន្ថែមការបញ្ចុះតម្លៃ',
+  'Add checkout discount': 'បន្ថែមការបញ្ចុះតម្លៃពេលទូទាត់',
+  'Edit checkout discount': 'កែការបញ្ចុះតម្លៃពេលទូទាត់',
+  'Save discount': 'រក្សាទុកការបញ្ចុះតម្លៃ',
+  'Save cap': 'រក្សាទុកកំណត់',
+  'Remove discount': 'លុបការបញ្ចុះតម្លៃ',
+  'Remove checkout discount?': 'លុបការបញ្ចុះតម្លៃពេលទូទាត់?',
+  'Front Desk discount cap': 'កម្រិតបញ្ចុះតម្លៃរបស់អ្នកទទួលភ្ញៀវ',
+  'No checkout discounts yet.': 'មិនទាន់មានការបញ្ចុះតម្លៃពេលទូទាត់ទេ។',
+  'Appears in the checkout discount list. Applied after any plan promo.': 'បង្ហាញក្នុងបញ្ជីបញ្ចុះតម្លៃពេលទូទាត់ ហើយអនុវត្តបន្ទាប់ពីប្រូម៉ូសិនគម្រោង។',
+  'Highest checkout discount Front Desk may give, as a % of the plan price. Admin can override.': 'ការបញ្ចុះតម្លៃខ្ពស់បំផុតដែលអ្នកទទួលភ្ញៀវអាចផ្តល់ជា % នៃតម្លៃគម្រោង។ អ្នកគ្រប់គ្រងអាចដំឡើងបាន។',
+  'Name is required.': 'ត្រូវការឈ្មោះ។'
+});
+I18N.add({
+  'Checkout discount': 'ការបញ្ចុះតម្លៃពេលទូទាត់',
+  'No expiry': 'គ្មានថ្ងៃផុតកំណត់',
+  'Search promo code or discount': 'ស្វែងរកកូដប្រូម៉ូសិន ឬការបញ្ចុះតម្លៃ',
+  'Front Desk can apply active promo codes and checkout discounts but cannot create or edit them.': 'អ្នកទទួលភ្ញៀវអាចប្រើកូដប្រូម៉ូសិន និងការបញ្ចុះតម្លៃដែលកំពុងដំណើរការ ប៉ុន្តែមិនអាចបង្កើត ឬកែបានទេ។'
+});
+I18N.add({
+  'Corporate partner': 'ក្រុមហ៊ុនដៃគូ',
+  'Student / Senior': 'និស្សិត / មនុស្សចាស់',
+  'Referral': 'ការណែនាំ',
+  'Bank / KHQR partner': 'ធនាគារ / ដៃគូ KHQR',
+  'Other': 'ផ្សេងៗ',
+  'Category': 'ប្រភេទ',
+  'Eligibility': 'លក្ខខណ្ឌសិទ្ធិ',
+  'Any method': 'គ្រប់វិធីសាស្ត្រ',
+  'KHQR only': 'KHQR តែប៉ុណ្ណោះ',
+  'Card only': 'កាតតែប៉ុណ្ណោះ',
+  'Cash only': 'សាច់ប្រាក់តែប៉ុណ្ណោះ',
+  'Pick one or more plans, or keep All plans.': 'ជ្រើសរើសគម្រោងមួយ ឬច្រើន ឬទុក "គ្រប់គម្រោង"។',
+  'For bank or KHQR partner offers, limit the discount to that payment method.': 'សម្រាប់ការផ្តល់ជូនរបស់ធនាគារ ឬដៃគូ KHQR សូមកំណត់ការបញ្ចុះតម្លៃតាមវិធីបង់ប្រាក់នោះ។'
+});
+I18N.add({
+  'Billing cycle': 'វដ្តបង់ប្រាក់',
+  'Any billing cycle': 'គ្រប់វដ្តបង់ប្រាក់',
+  'Monthly only': 'ប្រចាំខែតែប៉ុណ្ណោះ',
+  'Yearly (annual) only': 'ប្រចាំឆ្នាំតែប៉ុណ្ណោះ',
+  'For example, 15\u201320% off for annual payments.': 'ឧទាហរណ៍ បញ្ចុះតម្លៃ ១៥\u2013២០% សម្រាប់ការបង់ប្រចាំឆ្នាំ។'
+});
+I18N.add({ 'Promo Code': 'កូដប្រូម៉ូសិន', 'Discount type': 'ប្រភេទនៃការបញ្ចុះតម្លៃ', 'Add checkout discount': 'បន្ថែមការបញ្ចុះតម្លៃពេលទូទាត់' });
+I18N.add({ 'New Promotion': 'ប្រូម៉ូសិនថ្មី', 'Edit promotion': 'កែប្រូម៉ូសិន' });

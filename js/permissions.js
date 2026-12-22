@@ -11,6 +11,7 @@ const RBAC = (() => {
     { id: 'bookings', group: 'Manage', label: 'Classes',               icon: 'cal' },
     { id: 'users', group: 'Manage', label: 'User & access',          icon: 'shield' },
     { id: 'plans', group: 'Manage', label: 'Plans & promos',         icon: 'tag' },
+    { id: 'shift', group: 'Report', label: 'Shift report',           icon: 'clock' },
     { id: 'receipts', group: 'Report', label: 'Income',                 icon: 'receipt' },
     { id: 'memreport', group: 'Report', label: 'Member',               icon: 'users' }
   ];
@@ -53,10 +54,10 @@ const RBAC = (() => {
     },
     desk: {
       label: 'Front Desk', user: 'Bunna Seng',
-      blurb: 'Dashboard, onboarding & checkout, and Members (view profile, edit, refund only). Cannot delete or import members, void invoices, or see other pages.',
+      blurb: 'Dashboard, Member onboarding & checkout and their own Shift report. No Members list, billing setup, promos or other pages.',
       notify: ['payment', 'promo', 'checkin', 'checkout', 'alert', 'freeze', 'class'],
-      tabs: ['dashboard', 'onboarding', 'members'],
-      actions: ['onboard.create', 'discount.apply', 'booking.create', 'member.edit', 'receipt.refund']
+      tabs: ['dashboard', 'onboarding', 'shift'],
+      actions: ['onboard.create', 'discount.apply', 'booking.create', 'member.edit', 'receipt.refund', 'receipts.shift']
     },
     coach: {
       label: 'Coach', user: 'Sokun Pheng',
