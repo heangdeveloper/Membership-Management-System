@@ -2211,6 +2211,12 @@ table.mt th .al-sort { font-size: 11px; }
 .notif-foot .btn:hover { background: var(--accent, var(--secondary)); filter: brightness(.97); }
 .notif-foot .btn:hover { filter: none; background: var(--accent-soft, var(--secondary)); color: var(--primary); }
 .notif-foot .btn:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: -2px; }
+/* The list is never shorter than 5 one-line items, even with little or no data; the empty message sits in the middle */
+.notif-list { min-height: min(326px, calc(100vh - 140px)); }
+.notif-list:has(> .notif-empty) { display: grid; }
+.notif-list .notif-empty { align-content: center; }
+/* "Load more" always shows; with nothing more to load it is greyed out and does not react to the pointer */
+.notif-foot .btn:disabled, .notif-foot .btn:disabled:hover { opacity: .45; cursor: not-allowed; background: var(--secondary); color: var(--muted); filter: none; }
 
 /* Members toolbar: export / sample */
 .mb-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
@@ -2727,3 +2733,276 @@ form[data-scope=plans] .sc-ext, form[data-kind=code] .sc-ext, form[data-kind=cod
 .ent-act { margin-top: 10px; } .ent-act .btn { height: 32px; }
 .ent-add { display: flex; gap: 6px; align-items: stretch; margin-top: 8px; } .ent-add[hidden] { display: none; } .ent-add input { flex: 1; min-width: 0; }
 .ent-add .btn { height: var(--field-h, 36px); flex: none; } #drawerRoot .ent-add .btn { zoom: .9; }
+
+/* Select options: leading icon */
+.pk-opt .pk-l { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.pk-opt .pk-ic { display: inline-grid; place-items: center; width: 16px; height: 16px; flex: none; }
+.pk-opt .pk-ic svg { width: 15px; height: 15px; color: var(--muted); }
+.pk-opt.on .pk-ic svg, .pk-opt.act .pk-ic svg { color: var(--accent); }
+
+/* Date picker: today stands out as the active day, the chosen day stays solid */
+.pk-d.today { background: var(--accent-soft); color: var(--accent-soft-fg); font-weight: 700; opacity: 1; box-shadow: inset 0 0 0 1px var(--accent); }
+.pk-d.today:hover:not([disabled]):not(.on) { background: color-mix(in srgb, var(--accent) 22%, var(--card)); }
+.pk-d.today.on { background: var(--primary); color: var(--primary-foreground); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--primary-foreground) 55%, transparent); }
+.pk-d.today::after { content: ""; position: absolute; left: 50%; bottom: 3px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; opacity: .8; }
+
+/* Themed tooltips (js/tooltip.js) - inverted colours so they read on light and dark pages */
+.tt { position: fixed; z-index: 10000; max-width: 260px; padding: 6px 10px; border-radius: 8px; background: var(--foreground); color: var(--background); font-size: 12px; font-weight: 500; line-height: 1.4; white-space: pre-line; text-align: left; pointer-events: none; box-shadow: 0 6px 18px rgba(0, 0, 0, .22), 0 0 0 1px color-mix(in srgb, var(--background) 14%, transparent); opacity: 0; transform: translateY(3px); transition: opacity .12s ease, transform .12s ease; }
+.tt.on { opacity: 1; transform: none; }
+.tt.below { transform: translateY(-3px); } .tt.below.on { transform: none; }
+.tt::after { content: ""; position: absolute; left: var(--ax, 50%); bottom: -4px; width: 8px; height: 8px; margin-left: -4px; background: inherit; transform: rotate(45deg); border-radius: 0 0 2px 0; }
+.tt.below::after { bottom: auto; top: -4px; border-radius: 2px 0 0 0; }
+.tip::after { display: none !important; }   /* the old CSS bubble is replaced by the themed tooltip */
+
+/* Class drawer "Repeat on" day buttons: theme tokens, and the selected state survives dark mode */
+.cs-days button { height: var(--field-h, 36px); background: var(--card); color: var(--muted-foreground, var(--muted)); border-color: var(--input, var(--border)); transition: background .12s, border-color .12s, color .12s; }
+.cs-days button:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-soft-fg, var(--accent)); }
+.cs-days button:focus-visible { outline: 2px solid var(--ring, var(--accent)); outline-offset: 1px; }
+.cs-days button.on, .cs-days button.on:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-foreground, #fff); }
+[data-theme="dark"] .cs-days button { background: var(--card); color: var(--muted-foreground, var(--muted)); border-color: var(--input, var(--border)); }
+[data-theme="dark"] .cs-days button:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-soft-fg, var(--accent)); }
+[data-theme="dark"] .cs-days button.on, [data-theme="dark"] .cs-days button.on:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-foreground, #fff); }
+
+/* Khmer UI font: Battambang (Google Fonts) for every element, including form controls, buttons and the tooltip */
+html[lang="km"] { --font: "Battambang", "Noto Sans Khmer", Inter, system-ui, sans-serif; }
+html[lang="km"] body, html[lang="km"] :is(button, input, select, textarea, .tt, .km) { font-family: var(--font); }
+html[lang="km"] body { line-height: 1.65; }
+
+/* Booking modal: even vertical rhythm, member picker with multi-select checkboxes */
+.qb.bk { display: grid; gap: 14px; }
+.qb.bk > * { margin: 0; }
+.qb.bk .sb-sum { margin: 0; }
+.qb.bk .bk-find .qb-ss { width: 100%; }
+.qb.bk .bk-list { margin: 0; max-height: min(44vh, 340px); padding: 2px 6px 2px 2px; display: grid; gap: 6px; align-content: start; }
+.qb.bk .bk-list .qb-row { margin: 0; }
+.qb.bk .bk-list .qb-empty { padding: 28px 12px; }
+.qb.bk .err:empty { display: none; }
+.qb.bk .qb-foot { margin: 0; padding-top: 14px; border-top: 1px solid var(--border); }
+.sb-check { border-radius: 5px; }
+.sb-row.sel .sb-check { background: var(--primary); border-color: var(--primary); }
+
+/* Class list: row checkboxes and the selection bar */
+table.cs-table .mt-cb { width: 40px; padding-right: 0; cursor: pointer; }
+table.cs-table tr.sel td { background: var(--secondary); }
+table.cs-table .mt-cb input { accent-color: var(--primary); cursor: pointer; }
+
+
+
+/* Class list: the selection block is an overlay on the header row, so the table itself never changes (no shake) */
+.cs-tw { position: relative; }
+.cs-hsel { position: absolute; z-index: 2; top: 0; left: 0; right: 0; height: 40px; display: flex; align-items: center; gap: 12px; padding: 0 16px 0 0; background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--card); color: var(--accent-soft-fg, var(--foreground)); border-bottom: 1px solid var(--border); font-size: 13px; }
+.cs-hsel-cb { width: 40px; box-sizing: border-box; padding-left: 16px; display: flex; align-items: center; flex: none; cursor: pointer; align-self: stretch; }
+.cs-hsel-cb input { accent-color: var(--primary); cursor: pointer; }
+.cs-hsel b { font-weight: 600; }
+.cs-hsel-r { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.cs-hsel .btn { height: 28px; }
+
+/* Selection block buttons: colour follows the action (cancel = red, clear = neutral) */
+.cs-hsel .btn.cs-b-cancel { color: var(--danger-fg, #b42318); border-color: color-mix(in srgb, var(--danger-fg, #b42318) 45%, var(--border)); background: color-mix(in srgb, var(--danger-fg, #b42318) 10%, var(--card)); font-weight: 600; }
+.cs-hsel .btn.cs-b-cancel:hover:not(:disabled) { background: var(--danger-fg, #b42318); border-color: var(--danger-fg, #b42318); color: #fff; }
+.cs-hsel .btn.cs-b-cancel:disabled { opacity: .5; }
+.cs-hsel .btn.cs-b-clear { color: var(--muted); background: var(--card); border-color: var(--border-strong, var(--border)); }
+.cs-hsel .btn.cs-b-clear:hover { color: var(--foreground); background: var(--secondary); }
+[data-theme="dark"] .cs-hsel .btn.cs-b-cancel { color: #fca5a5; border-color: #7f1d1d; background: #2a1517; }
+[data-theme="dark"] .cs-hsel .btn.cs-b-cancel:hover:not(:disabled) { background: #dc2626; border-color: #dc2626; color: #fff; }
+
+/* User list: card selection bar (always reserved, so nothing jumps) and selected card */
+.cs-hsel.static { position: static; border-bottom: 1px solid var(--border); background: transparent; color: var(--muted); }
+.cs-hsel.static.on { background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--card); color: var(--accent-soft-fg, var(--foreground)); }
+.cs-card.sel { border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
+.cs-card .uc-cb { accent-color: var(--primary); cursor: pointer; margin-right: 2px; flex: none; }
+.cs-card header .who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.ad-list { display: grid; gap: 8px; max-height: 220px; overflow: auto; }
+
+/* Role cards on your own account (disabled): hide the stray native radio, keep the chosen role clear, dim the rest */
+.role-card input[type="radio"], .role-card input[type="radio"]:disabled { position: absolute; opacity: 0 !important; width: 0; height: 0; margin: 0; appearance: none; -webkit-appearance: none; pointer-events: none; }
+.role-card:has(input:disabled) { opacity: 1; cursor: default; }
+.role-card:has(input:disabled:not(:checked)) { opacity: .5; }
+.role-card:has(input:disabled:checked) { cursor: default; }
+
+/* Select arrow: the dark-mode `background` shorthand wiped it, so every dropdown lost its chevron */
+select:not([multiple]), [data-theme="dark"] select:not([multiple]) { padding-right: 32px; background-repeat: no-repeat; background-position: right 10px center; background-size: 14px; }
+select:not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+[data-theme="dark"] select:not([multiple]) { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a1a1aa' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); }
+
+/* Users search: wide enough for its full placeholder, and a clean clear (x) button */
+.cs-q input#uq { width: 300px; max-width: 100%; text-overflow: ellipsis; }
+.cs-q input[type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; height: 14px; width: 14px; cursor: pointer; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2371717a' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E") center / 14px no-repeat; }
+@media (max-width: 760px) { .cs-q input#uq { width: 100%; } .cs-q { width: 100%; } }
+
+/* Action icon buttons: hover colour follows the action (edit blue, view sky, roster violet, attendance teal,
+   book / approve green, substitute / primary amber, download indigo, delete / cancel / reject red) */
+.icon-btn.ia { --ia-c: #52525b; }
+.icon-btn.ia[data-act$="Edit"] { --ia-c: #2563eb; }
+.icon-btn.ia[data-act="memProfile"], .icon-btn.ia[data-act="receipt"] { --ia-c: #0284c7; }
+.icon-btn.ia[data-act="roster"] { --ia-c: #7c3aed; }
+.icon-btn.ia[data-act="attList"] { --ia-c: #0d9488; }
+.icon-btn.ia[data-act="book"], .icon-btn.ia[data-act="fzApprove"], .icon-btn.ia.ok { --ia-c: #16a34a; }
+.icon-btn.ia[data-act="subAsk"], .icon-btn.ia[data-act="brPrimary"] { --ia-c: #d97706; }
+.icon-btn.ia[data-act="bkDl"] { --ia-c: #4f46e5; }
+.icon-btn.ia.dng { --ia-c: #dc2626; }
+[data-theme="dark"] .icon-btn.ia[data-act$="Edit"] { --ia-c: #60a5fa; }
+[data-theme="dark"] .icon-btn.ia[data-act="memProfile"], [data-theme="dark"] .icon-btn.ia[data-act="receipt"] { --ia-c: #38bdf8; }
+[data-theme="dark"] .icon-btn.ia[data-act="roster"] { --ia-c: #a78bfa; }
+[data-theme="dark"] .icon-btn.ia[data-act="attList"] { --ia-c: #2dd4bf; }
+[data-theme="dark"] .icon-btn.ia[data-act="book"], [data-theme="dark"] .icon-btn.ia[data-act="fzApprove"], [data-theme="dark"] .icon-btn.ia.ok { --ia-c: #4ade80; }
+[data-theme="dark"] .icon-btn.ia[data-act="subAsk"], [data-theme="dark"] .icon-btn.ia[data-act="brPrimary"] { --ia-c: #fbbf24; }
+[data-theme="dark"] .icon-btn.ia[data-act="bkDl"] { --ia-c: #818cf8; }
+[data-theme="dark"] .icon-btn.ia.dng { --ia-c: #f87171; }
+.icon-btn.ia:hover:not([disabled]), .icon-btn.ia.dng:hover:not([disabled]), .icon-btn.ia.ok:hover:not([disabled]) {
+  color: var(--ia-c); border-color: color-mix(in srgb, var(--ia-c) 45%, var(--border));
+  background: color-mix(in srgb, var(--ia-c) 12%, var(--card));
+}
+.icon-btn.ia:focus-visible { outline: 2px solid var(--ia-c); outline-offset: 1px; }
+
+/* Tooltip: size to its text up to a max width, then wrap (also long unbroken words) */
+.tt { left: 0; top: 0; width: max-content; max-width: min(280px, calc(100vw - 16px)); box-sizing: border-box; white-space: pre-line; overflow-wrap: anywhere; word-break: break-word; }
+
+/* Users table: status switch */
+.u-sw { display: inline-flex; align-items: center; gap: 8px; }
+.u-sw-l { font-size: 12.5px; font-weight: 500; color: var(--muted); }
+.u-sw-l.on { color: var(--foreground); }
+.u-sw .tgl.on { background: var(--primary); }
+[data-theme="dark"] .u-sw .tgl { background: #3f3f46; } [data-theme="dark"] .u-sw .tgl.on { background: var(--primary); }
+
+/* Promotions: status tones on the switch label, toolbar and selection bar */
+.u-sw-l.ok { color: #15803d; } .u-sw-l.warn { color: #b45309; } .u-sw-l.bad { color: #b42318; } .u-sw-l.info { color: #0369a1; }
+[data-theme="dark"] .u-sw-l.ok { color: #4ade80; } [data-theme="dark"] .u-sw-l.warn { color: #fbbf24; } [data-theme="dark"] .u-sw-l.bad { color: #f87171; } [data-theme="dark"] .u-sw-l.info { color: #38bdf8; }
+.promo-card tr.sel td { background: color-mix(in srgb, var(--primary) 6%, var(--card)); }
+.promo-card tr.off td.mt-cb { opacity: 1; }
+.promo-card tr.off td:nth-last-child(2) { opacity: 1; }
+/* turned-off promotions: dim the content only, so selection / hover tints stay even across the row */
+.promo-card tr.off td, .promo-card tr.off td.mt-cb, .promo-card tr.off td:nth-last-child(2) { opacity: 1; }
+.promo-card tr.off td:not(.mt-cb):not(:nth-last-child(-n+2)) > * { opacity: .55; }
+
+/* "New ..." footer inside a dropdown, and the New category modal */
+.pk-sel .pk-add { border-top: 1px solid var(--border); margin: 3px -3px -3px; padding: 3px; background: var(--card); }
+.pk-addbtn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 5px; background: none; color: var(--primary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; text-align: left; }
+.pk-addbtn:hover, .pk-addbtn:focus-visible { background: var(--secondary); outline: none; }
+.pk-addbtn .pk-ic { display: inline-grid; place-items: center; } .pk-addbtn svg { width: 14px; height: 14px; }
+.cat-modal { max-width: 400px; }
+.cat-modal .modal-body label { display: grid; gap: 6px; font-weight: 500; }
+.cat-modal .ad-foot { border-radius: 0 0 var(--radius, 12px) var(--radius, 12px); }
+
+/* Payment method only applies to Bank & Payment Partner promos */
+.pk-g2.no-pm { grid-template-columns: 1fr; }
+.pk-g2.no-pm .pm-f { display: none; }
+
+/* Date fields: the label shows the date in the app language; the browser's own text is hidden, its calendar icon stays */
+.dt-wrap { position: relative; display: block; width: 100%; }
+.dt-wrap > input[type="date"] { width: 100%; }
+.dt-wrap > input[type="date"]::-webkit-datetime-edit { opacity: 0; }
+.dt-wrap > input[type="date"]::-webkit-calendar-picker-indicator { cursor: pointer; }
+.dt-txt { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); max-width: calc(100% - 44px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; font-size: 14px; color: var(--foreground); }
+.dt-txt.is-empty { color: var(--muted); }
+.dt-wrap:has(input:disabled) .dt-txt { opacity: .55; }
+html[lang="km"] .dt-txt { font-family: var(--font); }
+
+/* Date fields: calendar icon on the left, date beside it */
+.dt-wrap > input[type="date"] { padding-left: 36px; padding-right: 10px; }
+.dt-wrap > input[type="date"]::-webkit-calendar-picker-indicator { opacity: 0; position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer; }
+.dt-ic { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); display: inline-grid; place-items: center; color: var(--muted); pointer-events: none; }
+.dt-ic svg { width: 15px; height: 15px; }
+.dt-txt { left: 36px; max-width: calc(100% - 46px); }
+.dt-wrap:focus-within .dt-ic { color: var(--foreground); }
+.dt-wrap:has(input:disabled) .dt-ic { opacity: .55; }
+.dt-wrap > input[type="date"]:not([data-native]) { background-image: none !important; padding-left: 36px; padding-right: 10px; }
+.dt-wrap > .dt-txt { text-align: left; width: auto; right: auto; font-weight: 500; }
+.dt-wrap > .dt-txt.is-empty { font-weight: 400; }
+
+/* Date fields: text on the left, calendar icon on the right */
+.dt-wrap > input[type="date"]:not([data-native]) { padding-left: 12px; padding-right: 36px; }
+.dt-ic { left: auto; right: 11px; }
+.dt-txt, .dt-wrap > .dt-txt { left: 12px; max-width: calc(100% - 46px); }
+
+/* Promo code block (last section of the New / Edit promotion drawer): no divider line under it */
+.dsec.k-code { border-bottom: 0; padding-bottom: 6px; }
+
+.icon-btn.ia[data-act="promoDup"], .icon-btn.ia[data-act="discDup"] { --ia-c: #4f46e5; }
+[data-theme="dark"] .icon-btn.ia[data-act="promoDup"], [data-theme="dark"] .icon-btn.ia[data-act="discDup"] { --ia-c: #818cf8; }
+
+/* Plans, card view: the cards sit on the page itself, only the search row stays above them */
+.plan-cards .cs-tool { padding: 0 0 14px; border-bottom: 0; }
+
+/* Sidebar header: branch switcher */
+.br-wrap { margin: 0 0 8px; }
+.br-wrap .br-btn { width: 100%; margin: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.br-wrap .br-btn:hover, .br-wrap .br-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .08); }
+.br-wrap .br-btn:focus-visible { outline: 2px solid var(--ring, var(--primary)); outline-offset: -2px; }
+.brand .br-t { flex: 1; min-width: 0; }
+.brand .br-t b, .brand .br-t span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-caret { flex: none; width: 7px; height: 7px; margin: 0 8px 4px 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: .6; }
+.br-menu { position: fixed; left: 12px; top: 54px; width: 240px; padding: 4px; background: var(--popover, #fff); color: var(--foreground); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 12px 32px rgba(9, 9, 11, .24); z-index: 95; }
+.br-h { padding: 6px 8px; font-size: 11.5px; color: var(--muted); }
+.br-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.br-item:hover, .br-item:focus-visible { background: var(--secondary); }
+.br-item span { flex: 1; }
+.br-item i { font-style: normal; font-weight: 700; }
+.br-item svg.i { width: 15px; height: 15px; flex: none; }
+.side:has(.br-menu) { z-index: 90; }
+/* open sidebar: the menu spans the whole sidebar width (the collapsed one keeps the floating 240px menu) */
+.br-wrap { position: relative; }
+.app:not(.collapsed) .br-menu { position: absolute; left: -8px; right: -8px; top: calc(100% + 6px); width: auto; }
+.app:not(.collapsed) .br-item { gap: 6px; padding: 8px 6px; }
+@media (min-width: 1024px) {
+  .app.collapsed .br-caret, .app.collapsed .br-t { display: none; }
+  /* the sidebar header shows the branch on wide screens, so the top bar does not repeat it */
+  .top-branch, .top-branch + .top-sep { display: none; }
+}
+
+/* Sidebar header card: initials tile, name over branch, up/down arrows */
+.brand.br-card { height: auto; padding: 8px; gap: 10px; border-radius: 10px; background: rgba(255, 255, 255, .08); }
+.br-wrap .br-btn:hover, .br-wrap .br-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .13); }
+.br-card .logo.br-av { width: 36px; height: 36px; border-radius: 8px; background: #e4e4e7; color: #18181b; font-size: 13px; font-weight: 500; letter-spacing: .01em; }
+.br-card .br-t b { font-size: 13.5px; font-weight: 600; line-height: 18px; color: #fafafa; }
+.br-card .br-t span { font-size: 12px; line-height: 16px; color: #a1a1aa; }
+.br-card .br-caret { width: 16px; height: 16px; margin: 0 2px 0 0; border: 0; transform: none; opacity: 1; color: #e4e4e7; }
+@media (min-width: 1024px) {
+  .app.collapsed .brand.br-card { padding: 0; background: none; }
+  .app.collapsed .br-card .br-caret { display: none; }
+}
+/* room for the full club and branch names in the header card */
+@media (min-width: 1024px) { .app:not(.collapsed) .side { width: 256px; } }
+.brand.br-card { gap: 8px; }
+.br-card .logo.br-av { width: 34px; height: 34px; }
+.br-card .br-caret { width: 14px; height: 14px; margin: 0; }
+
+/* ---- Dropdown (custom select list) redesign: follows the active theme accent ---- */
+.pk-pop.pk-sel { padding: 6px; border-radius: 12px; border-color: var(--border); box-shadow: 0 12px 32px rgba(9, 9, 11, .14), 0 2px 6px rgba(9, 9, 11, .06); font-size: 13px; }
+[data-theme="dark"] .pk-pop.pk-sel { box-shadow: 0 14px 34px rgba(0, 0, 0, .6), 0 0 0 1px rgba(255, 255, 255, .04); }
+.pk-pop .pk-list { gap: 2px; padding-right: 2px; }
+.pk-pop .pk-opt { min-height: 34px; padding: 6px 10px; border-radius: 8px; color: var(--foreground); transition: background .1s, color .1s; }
+.pk-pop .pk-opt.act:not([disabled]) { background: var(--accent-soft, var(--secondary)); color: var(--accent-soft-fg, var(--foreground)); }
+.pk-pop .pk-opt.on { background: var(--accent-soft, var(--secondary)); color: var(--accent-soft-fg, var(--accent)); font-weight: 600; }
+.pk-pop .pk-opt.on.act:not([disabled]) { filter: brightness(.97); }
+[data-theme="dark"] .pk-pop .pk-opt.on.act:not([disabled]) { filter: brightness(1.12); }
+.pk-pop .pk-opt svg { width: 15px; height: 15px; color: var(--accent); }
+.pk-pop .pk-opt .pk-ic svg { color: var(--muted); }
+.pk-pop .pk-opt.on .pk-ic svg, .pk-pop .pk-opt.act .pk-ic svg { color: var(--accent); }
+.pk-pop.pk-sel .pk-add { border-top: 1px solid var(--border); margin: 6px -6px -6px; padding: 6px; background: transparent; }
+.pk-pop .pk-addbtn { min-height: 34px; border-radius: 8px; color: var(--accent); }
+.pk-pop .pk-addbtn:hover, .pk-pop .pk-addbtn:focus-visible { background: var(--accent-soft, var(--secondary)); }
+
+/* ---- Branch switcher (sidebar header) redesign: follows the active theme accent ---- */
+.br-menu { padding: 6px; border-radius: 12px; box-shadow: 0 14px 34px rgba(9, 9, 11, .22), 0 2px 6px rgba(9, 9, 11, .08); }
+.br-menu .br-h { padding: 6px 8px 8px; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.br-menu .br-item { gap: 10px; padding: 8px; margin-top: 2px; border-radius: 9px; align-items: center; color: var(--foreground); }
+.br-menu .br-item:hover, .br-menu .br-item:focus-visible { background: var(--accent-soft, var(--secondary)); outline: none; }
+.br-menu .br-item.on { background: var(--accent-soft, var(--secondary)); color: var(--accent-soft-fg, var(--accent)); }
+.br-menu .br-item > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.25; }
+.br-menu .br-item b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-menu .br-item small { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-menu .br-item.on small { color: inherit; opacity: .75; }
+.br-menu .br-ic { display: inline-grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 8px; background: var(--secondary); color: var(--muted); font-style: normal; }
+.br-menu .br-item.on .br-ic { background: var(--accent); color: #fff; }
+.br-menu .br-ic svg.i { width: 15px; height: 15px; }
+.br-menu .br-item > i { display: inline-grid; place-items: center; flex: none; color: var(--accent); }
+.br-menu .br-item > i svg.i { width: 15px; height: 15px; }
+
+/* Sidebar header card: tints come from the sidebar's own colours, so it follows every theme */
+.brand.br-card { background: color-mix(in srgb, var(--side-text, #cbd5e1) 9%, var(--side-bg, transparent)); }
+.br-wrap .br-btn:hover, .br-wrap .br-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--side-text, #cbd5e1) 15%, var(--side-bg, transparent)); }
+.br-card .br-t b { color: color-mix(in srgb, var(--side-text, #fafafa) 40%, #fff); }
+.br-card .br-t span { color: var(--side-muted, #a1a1aa); }
+.br-card .br-caret { color: var(--side-muted, #a1a1aa); }
+@media (min-width: 1024px) { .app.collapsed .brand.br-card { background: none; } }

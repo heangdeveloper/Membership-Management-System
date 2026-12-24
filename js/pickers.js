@@ -3,7 +3,7 @@
    so every form in the app keeps working and survives re-renders. Opt out with data-native. */
 (function () {
   'use strict';
-  var pop = null, ctx = null;
+  var pop = null, ctx = null, openedAt = 0, lastClosed = { el: null, at: 0 };
   var MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
   var DOW = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
   var CHEV = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
@@ -22,6 +22,7 @@
   function close(refocus) {
     if (!pop) return;
     var el = ctx && ctx.el;
+    lastClosed = { el: el, at: Date.now() };
     pop.remove(); pop = null; ctx = null;
     if (refocus && el && document.contains(el)) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
   }
@@ -42,7 +43,7 @@
   function mount(html, cls) {
     close();
     pop = document.createElement('div');
-    pop.className = 'pk-pop ' + cls;
+    pop.className = 'pk-pop ' + cls; openedAt = Date.now();
     pop.innerHTML = html;
     document.body.appendChild(pop);
     pop.addEventListener('mousedown', function (e) { e.preventDefault(); e.stopPropagation(); });
@@ -51,12 +52,23 @@
   }
 
   /* ---------- select ---------- */
+  /* option icons: <option data-ico="..">, <select data-ico="..">, or a match on the label / field name */
+  var NAME_ICO = { branch: 'pin', loc: 'pin', room: 'pin', coach: 'users', member: 'users', rel: 'users', keep: 'users', term: 'cal', method: 'card', cat: 'tag', promo: 'tag', disc: 'tag', plan: 'card', type: 'list', fac: 'star', role: 'shield', status: 'info', per: 'clock', why: 'info' };
+  var WORD_ICO = [[/^cash\b/, 'cash'], [/khqr/, 'qrcode'], [/bank/, 'bank'], [/^card\b|credit/, 'card'], [/^not included|^none\b|inactive|cancel|denied|expired|^no (promo|external)/, 'x'], [/^active\b|^included\b|^paid\b/, 'check'], [/^(add-on|optional)|^custom/, 'plus'], [/^unlimited|^priority|^platinum|^gold/, 'star'], [/limited|quota|scheduled|in progress|pending|per (week|month)/, 'clock'], [/completed|done/, 'tick'], [/month|year|annual|week|billing|daily|\bday\b/, 'cal'], [/admin/, 'shield'], [/front desk|desk/, 'userplus'], [/coach|trainer/, 'users'], [/^class/, 'cal'], [/court|tennis/, 'star'], [/^(all|any) /, 'list']];
+  function iconFor(sel, o) {
+    var fn = window.APP_ICON; if (!fn) return '';
+    var n = o.ico || sel.getAttribute('data-ico');
+    if (!n) { var lb = String(o.label || '').trim().toLowerCase(); for (var i = 0; i < WORD_ICO.length; i++) if (WORD_ICO[i][0].test(lb)) { n = WORD_ICO[i][1]; break; } }
+    if (!n) { var nm = String(sel.name || sel.getAttribute('data-cf') || sel.getAttribute('data-ob') || sel.id || '').toLowerCase().replace(/^(mode|per|lim|note)_.*/, 'mode'); n = NAME_ICO[nm] || null; }
+    if (!n) { var f = sel.options[0] ? sel.options[0].textContent.trim().toLowerCase() : '', m = /^(all|any) (.+)/.exec(f); if (m) n = /coach|user|staff|member/.test(m[2]) ? 'users' : /status/.test(m[2]) ? 'info' : /branch|room|studio|location/.test(m[2]) ? 'pin' : /plan|tier|method|payment/.test(m[2]) ? 'card' : 'list'; }
+    return n ? '<span class="pk-ic" aria-hidden="true">' + fn(n) + '</span>' : '';
+  }
   function openSelect(sel) {
     var items = [];
     function walk(node, group) {
       Array.prototype.forEach.call(node.children, function (c) {
         if (c.tagName === 'OPTGROUP') { items.push({ group: c.label }); walk(c, c.label); }
-        else if (c.tagName === 'OPTION') items.push({ value: c.value, label: c.textContent, disabled: c.disabled, selected: c.selected, hidden: c.hidden });
+        else if (c.tagName === 'OPTION') items.push({ value: c.value, label: c.textContent, disabled: c.disabled, selected: c.selected, hidden: c.hidden, ico: c.getAttribute('data-ico') });
       });
     }
     walk(sel);
@@ -64,15 +76,18 @@
     var html = items.map(function (x, i) {
       if (x.group != null) return '<div class="pk-grp">' + esc(x.group) + '</div>';
       if (x.hidden) return '';
-      return '<button type="button" role="option" class="pk-opt' + (x.selected ? ' on' : '') + '" data-i="' + i + '" aria-selected="' + !!x.selected + '"' + (x.disabled ? ' disabled' : '') + '><span>' + esc(tr(x.label) || '\u00a0') + '</span>' + (x.selected ? TICK : '') + '</button>';
+      return '<button type="button" role="option" class="pk-opt' + (x.selected ? ' on' : '') + '" data-i="' + i + '" aria-selected="' + !!x.selected + '"' + (x.disabled ? ' disabled' : '') + '><span class="pk-l">' + iconFor(sel, x) + '<span>' + esc(tr(x.label) || '\u00a0') + '</span></span>' + (x.selected ? TICK : '') + '</button>';
     }).join('');
-    mount('<div class="pk-list" role="listbox">' + html + '</div>', 'pk-sel');
+    var addAct = sel.getAttribute('data-add'), addLbl = sel.getAttribute('data-add-label') || 'New';
+    mount('<div class="pk-list" role="listbox">' + html + '</div>' + (addAct ? '<div class="pk-add"><button type="button" class="pk-addbtn" data-pk-add="' + esc(addAct) + '">' + (window.APP_ICON ? '<span class="pk-ic" aria-hidden="true">' + window.APP_ICON('plus') + '</span>' : '') + '<span>' + esc(tr(addLbl)) + '</span></button></div>' : ''), 'pk-sel');
     ctx = { kind: 'select', el: sel, items: items, active: sel_i };
     sel.setAttribute('aria-expanded', 'true');
     place(sel, sel.getBoundingClientRect().width);
     var on = pop.querySelector('.pk-opt.on') || pop.querySelector('.pk-opt:not([disabled])');
     if (on) { setActive(on); reveal(on); }
     pop.addEventListener('click', function (e) {
+      var ad = e.target.closest('.pk-addbtn');
+      if (ad) { var act = ad.getAttribute('data-pk-add'); close(false); var t = document.createElement('button'); t.type = 'button'; t.setAttribute('data-act', act); t.hidden = true; document.body.appendChild(t); t.click(); t.remove(); return; }
       var b = e.target.closest('.pk-opt'); if (!b || b.disabled) return;
       chooseOption(+b.dataset.i);
     });
@@ -152,10 +167,22 @@
     var t = e.target;
     if (pop && !pop.contains(t)) { var same = ctx && ctx.el === t; close(false); if (same) { e.preventDefault(); return; } }
     var s = t.closest ? t.closest('select') : null, d = isDate(t) ? t : null;
-    if (isSel(s)) { e.preventDefault(); s.focus(); openSelect(s); }
-    else if (d) { e.preventDefault(); d.focus(); openDate(d); }
+    if (isSel(s)) { e.preventDefault(); try { s.focus({ preventScroll: true }); } catch (x) { s.focus(); } openSelect(s); }
+    else if (d) { e.preventDefault(); try { d.focus({ preventScroll: true }); } catch (x) { d.focus(); } openDate(d); }
   }, true);
 
+  /* clicking a <label> that wraps a select would make the browser open its own list: open ours instead (or just close it) */
+  document.addEventListener('click', function (e) {
+    var t = e.target, lb = t && t.closest ? t.closest('label') : null;
+    if (!lb || (t.closest && t.closest('select'))) return;
+    var c = lb.control;
+    if (!c || c.tagName !== 'SELECT') return;
+    e.preventDefault();
+    if (!isSel(c)) return;
+    if (lastClosed.el === c && Date.now() - lastClosed.at < 300) return;
+    try { c.focus({ preventScroll: true }); } catch (x) { c.focus(); }
+    openSelect(c);
+  }, true);
   document.addEventListener('keydown', function (e) {
     if (pop && ctx) {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
@@ -184,7 +211,40 @@
     else if (isDate(t) && (e.key === 'Enter' || (e.key === 'ArrowDown' && e.altKey))) { e.preventDefault(); openDate(t); }
   }, true);
 
+  /* date fields show their value in the app language (the browser's own date text ignores it): the native text is hidden and a formatted label sits on top */
+  function fmtDate(v) {
+    var d = parse(v); if (!d) return '';
+    var s = pad(d.getDate()) + ' ' + MONTHS[d.getMonth()].slice(0, 3) + ' ' + d.getFullYear();
+    return (document.documentElement.lang === 'km' && window.I18N && window.I18N.t) ? window.I18N.t(s) : s;
+  }
+  function placeholderDate() { var s = 'Select date'; return (document.documentElement.lang === 'km' && window.I18N && window.I18N.t) ? window.I18N.t(s) : s; }
+  function paintLabel(inp) {
+    var l = inp.parentNode && inp.parentNode.classList.contains('dt-wrap') ? inp.parentNode.querySelector('.dt-txt') : null; if (!l) return;
+    var t = fmtDate(inp.value); l.textContent = t || placeholderDate(); l.classList.toggle('is-empty', !t);
+  }
+  function decorateDates(root) {
+    (root || document).querySelectorAll('input[type="date"]:not([data-native]):not([data-dt])').forEach(function (inp) {
+      inp.setAttribute('data-dt', '1');
+      var w = document.createElement('span'); w.className = 'dt-wrap';
+      inp.parentNode.insertBefore(w, inp); w.appendChild(inp);
+      var ic = document.createElement('span'); ic.className = 'dt-ic'; ic.setAttribute('aria-hidden', 'true'); ic.innerHTML = window.APP_ICON ? window.APP_ICON('cal') : ''; w.appendChild(ic);
+      var l = document.createElement('span'); l.className = 'dt-txt'; l.setAttribute('aria-hidden', 'true'); w.appendChild(l);
+      paintLabel(inp);
+    });
+  }
+  ['input', 'change'].forEach(function (n) { document.addEventListener(n, function (e) { if (e.target && e.target.type === 'date') paintLabel(e.target); }, true); });
+  new MutationObserver(function (muts) {
+    var go = false;
+    muts.forEach(function (m) { if (m.addedNodes.length) go = true; });
+    if (go) decorateDates(document);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+  if (document.readyState !== 'loading') decorateDates(document); else document.addEventListener('DOMContentLoaded', function () { decorateDates(document); });
   window.addEventListener('resize', function () { close(false); });
-  window.addEventListener('scroll', function (e) { if (pop && !pop.contains(e.target)) close(false); }, true);
-  window.Pickers = { close: close };
+  /* a scroll that only follows from opening (focus / reveal) must not close the popup; a real scroll of the page, drawer or modal behind it still does */
+  window.addEventListener('scroll', function (e) {
+    if (!pop || pop.contains(e.target) || Date.now() - openedAt < 350) return;
+    var t = e.target, el = ctx && ctx.el;
+    if (t === document || t === document.documentElement || t === document.body || (t.contains && el && t.contains(el))) close(false);
+  }, true);
+  window.Pickers = { close: close, sync: function () { document.querySelectorAll('input[data-dt]').forEach(paintLabel); } };
 })();

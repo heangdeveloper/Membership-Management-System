@@ -76,7 +76,7 @@
     'Creates the class ready for booking in one step. Conflicts are checked automatically.': 'បង្កើតថ្នាក់ដែលរួចរាល់សម្រាប់ការកក់ក្នុងជំហានតែមួយ។ ការប៉ះទង្គិចត្រូវបានពិនិត្យដោយស្វ័យប្រវត្តិ។', 'Class details': 'ព័ត៌មានថ្នាក់', 'Class name': 'ឈ្មោះថ្នាក់', 'Assigned coach': 'គ្រូបង្វឹកដែលបានកំណត់', 'When & where': 'ពេលវេលា និងទីកន្លែង',
     'Start date': 'កាលបរិច្ឆេទចាប់ផ្តើម', 'End date': 'កាលបរិច្ឆេទបញ្ចប់', 'Start time': 'ម៉ោងចាប់ផ្តើម', 'End time': 'ម៉ោងបញ្ចប់', 'The class moves to COMPLETED automatically after its end time.': 'ថ្នាក់ប្តូរទៅបានបញ្ចប់ដោយស្វ័យប្រវត្តិបន្ទាប់ពីម៉ោងបញ្ចប់។', 'Room / studio': 'បន្ទប់ / ស្ទូឌីយ៉ូ', 'Capacity (max spots)': 'សមត្ថភាព (កន្លែងអតិបរមា)',
     'Repeat weekly': 'ធ្វើម្តងទៀតរៀងរាល់សប្តាហ៍', 'Create the same session on several days.': 'បង្កើតវគ្គដូចគ្នានៅច្រើនថ្ងៃ។', 'Eligible membership plans': 'គម្រោងសមាជិកភាពដែលមានសិទ្ធិ', 'Eligibility is based on an active membership only.': 'សិទ្ធិផ្អែកលើសមាជិកភាពសកម្មតែប៉ុណ្ណោះ។', 'Notifications sent automatically on Create': 'ការជូនដំណឹងផ្ញើដោយស្វ័យប្រវត្តិពេលបង្កើត',
-    'Create Class & Notify': 'បង្កើតថ្នាក់ និងជូនដំណឹង', 'Back to classes': 'ត្រឡប់ទៅថ្នាក់', 'marked present': 'បានកត់វត្តមាន', 'marked no-show': 'បានកត់អវត្តមាន', 'waiting for a spot': 'កំពុងរង់ចាំកន្លែង', 'Not marked': 'មិនទាន់កត់', 'Save changes': 'រក្សាទុកការកែប្រែ', 'Renew / change plan': 'បន្ត / ប្តូរគម្រោង',
+    'Create Class': 'បង្កើតថ្នាក់', 'Back to classes': 'ត្រឡប់ទៅថ្នាក់', 'marked present': 'បានកត់វត្តមាន', 'marked no-show': 'បានកត់អវត្តមាន', 'waiting for a spot': 'កំពុងរង់ចាំកន្លែង', 'Not marked': 'មិនទាន់កត់', 'Save changes': 'រក្សាទុកការកែប្រែ', 'Renew / change plan': 'បន្ត / ប្តូរគម្រោង',
     'Facilities this member can use. Plan access is automatic; add extra access for this member only.': 'កន្លែងដែលសមាជិកនេះអាចប្រើបាន។ សិទ្ធិតាមគម្រោងគឺស្វ័យប្រវត្តិ ហើយអាចបន្ថែមសិទ្ធិពិសេសសម្រាប់សមាជិកនេះ។', 'Add access': 'បន្ថែមសិទ្ធិចូល', 'Access': 'សិទ្ធិចូល', 'Freeze now': 'ផ្អាកឥឡូវនេះ', 'Family membership': 'សមាជិកភាពគ្រួសារ', 'Dependent quota': 'កូតាអ្នកអាស្រ័យ',
     'Plan': 'គម្រោង', 'Save': 'រក្សាទុក', 'Close': 'បិទ', 'Delete': 'លុប', 'Edit': 'កែ', 'Create': 'បង្កើត', 'Confirm': 'បញ្ជាក់', 'Member Access': 'សិទ្ធិចូលរបស់សមាជិក', 'Access log': 'កំណត់ហេតុការចូល', 'Access point': 'ចំណុចចូល', 'Event': 'ព្រឹត្តិការណ៍', 'Denial reason': 'មូលហេតុបដិសេធ', 'Timestamp': 'ពេលវេលា',
     'Request': 'សំណើ', 'Pending approval': 'កំពុងរង់ចាំការអនុម័ត', 'Approved requests': 'សំណើដែលបានអនុម័ត', 'Request': 'សំណើ', 'Freeze period': 'រយៈពេលផ្អាក', 'Days': 'ថ្ងៃ', 'Reason': 'មូលហេតុ', 'Requested by': 'ស្នើដោយ', 'Approved by': 'អនុម័តដោយ',
@@ -129,7 +129,8 @@
     [/^· (.+)$/, (m, x) => '· ' + T(x)], [/^(\d+) days from (.+) \((.+) limit (\d+)d\)$/, (m, n, d, p, l) => n + ' ថ្ងៃ ចាប់ពី ' + d + ' (កម្រិត' + T(p) + ' ' + l + 'ថ្ងៃ)'], [/^\(Unlimited \/ (.+)\)$/, (m, x) => '(គ្មានដែនកំណត់ / ' + x + ')']
   ];
   ['Jul', 'Aug', 'Sept', 'Oct', 'Nov', 'Dec', 'Jan', 'Feb'].forEach(k => { D[k] = 'ខែ' + MON[k]; });
-  const dateFix = s => s.replace(monRe, (m, d, mo, y) => d + ' ខែ' + MON[mo] + ' ' + y);
+  const monNoYr = /\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec)\b(?! ?\d)/g;
+  const dateFix = s => s.replace(monRe, (m, d, mo, y) => d + ' ខែ' + MON[mo] + ' ' + y).replace(monNoYr, (m, d, mo) => d + ' ខែ' + MON[mo]);
   function T(s) {
     const k = s.trim(); if (!k) return s;
     let r = D[k];
@@ -157,6 +158,7 @@
     obs.observe(document.body, { childList: true, subtree: true });
   }
   window.I18N = {
+    pat(list) { P.unshift(...list); },
     add(o) { Object.keys(o).forEach(k => { if (!(k in D)) D[k] = o[k]; }); },
     t: T,
     set(l) { lang = l === 'km' ? 'km' : 'en'; start(); if (lang === 'km') walk(document.body); }
@@ -261,3 +263,121 @@ I18N.add({
 });
 I18N.add({ 'Promo Code': 'កូដប្រូម៉ូសិន', 'Discount type': 'ប្រភេទនៃការបញ្ចុះតម្លៃ', 'Add checkout discount': 'បន្ថែមការបញ្ចុះតម្លៃពេលទូទាត់' });
 I18N.add({ 'New Promotion': 'ប្រូម៉ូសិនថ្មី', 'Edit promotion': 'កែប្រូម៉ូសិន' });
+
+/* Classes page: schedule, create / edit class, roster, attendance, quick booking, substitute and cancel */
+I18N.add({
+  'Mon': 'ច័ន្ទ', 'Tue': 'អង្គារ', 'Wed': 'ពុធ', 'Thu': 'ព្រហស្បតិ៍', 'Fri': 'សុក្រ', 'Sat': 'សៅរ៍', 'Sun': 'អាទិត្យ',
+  'SCHEDULED': 'បានកំណត់ពេល', 'CANCELLED_BY_CLUB': 'ក្លឹបបានលុបចោល', 'Scheduled': 'បានកំណត់ពេល', 'In progress': 'កំពុងដំណើរការ', 'Completed': 'បានបញ្ចប់', 'Cancelled by club': 'ក្លឹបបានលុបចោល',
+  'No classes': 'គ្មានថ្នាក់', 'Cancel': 'បោះបង់', 'Notice': 'ដំណឹង', 'Dismiss': 'បិទ', 'Front Desk': 'បុគ្គលិកទទួលភ្ញៀវ',
+  'Main Club - Phnom Penh': 'ក្លឹបមេ - ភ្នំពេញ', 'Branch Club - Battambang': 'ក្លឹបសាខា - បាត់ដំបង',
+  'Class name': 'ឈ្មោះថ្នាក់', 'Assigned coach': 'គ្រូបង្វឹកដែលបានកំណត់', 'e.g. Morning HIIT, Pilates Core': 'ឧ. HIIT ពេលព្រឹក, Pilates Core',
+  'Told what changed. Booked members keep their bookings.': 'ជូនដំណឹងអំពីអ្វីដែលបានផ្លាស់ប្តូរ។ សមាជិកដែលបានកក់រក្សាការកក់របស់ពួកគេ។',
+  'Roster': 'បញ្ជីឈ្មោះ', 'Present': 'មានវត្តមាន', 'No-show': 'អវត្តមាន', 'Waitlist': 'បញ្ជីរង់ចាំ',
+  'booked on any day': 'បានកក់ក្នុងថ្ងៃណាមួយ', 'across held days': 'ក្នុងគ្រប់ថ្ងៃដែលបានប្រារព្ធ', 'present of booked seats': 'វត្តមាននៃកៅអីដែលបានកក់', 'Search attendance list': 'ស្វែងរកបញ្ជីវត្តមាន',
+  'Only ACTIVE members can be booked.': 'អាចកក់បានតែសមាជិកសកម្មប៉ុណ្ណោះ។', 'Confirm booking': 'បញ្ជាក់ការកក់',
+  'Available only': 'តែអ្នកទំនេរ', 'Substitute coach': 'គ្រូបង្វឹកជំនួស', 'No active coaches': 'គ្មានគ្រូបង្វឹកសកម្ម', 'Repeat on': 'ធ្វើម្តងទៀតនៅ', 'Change the coach, room or time to continue.': 'ប្តូរគ្រូបង្វឹក បន្ទប់ ឬម៉ោង ដើម្បីបន្ត។',
+  'No members match.': 'គ្មានសមាជិកត្រូវគ្នាទេ។', 'No sessions match this week and filter.': 'គ្មានវគ្គត្រូវគ្នាសប្តាហ៍នេះ និងតម្រងនេះទេ។', 'No sessions match this week and filters.': 'គ្មានវគ្គត្រូវគ្នាសប្តាហ៍នេះ និងតម្រងទាំងនេះទេ។',
+  'Filter by status': 'ត្រងតាមស្ថានភាព',
+  'Cancel this session?': 'បោះបង់វគ្គនេះមែនទេ?', 'booked members': 'សមាជិកបានកក់', 'on waitlist': 'ក្នុងបញ្ជីរង់ចាំ', 'Keep session': 'រក្សាវគ្គនេះ',
+  'Instructor ill': 'គ្រូបង្វឹកឈឺ', 'Scheduling conflict': 'កាលវិភាគជាន់គ្នា', 'Weather': 'អាកាសធាតុ', 'Insufficient participants': 'អ្នកចូលរួមមិនគ្រប់គ្រាន់',
+  '(optional \u2014 required for Other)': '(ស្រេចចិត្ត \u2014 ត្រូវការសម្រាប់ "ផ្សេងៗ")', 'e.g. Coach has a fever, back next week': 'ឧ. គ្រូបង្វឹកមានគ្រុនក្តៅ ត្រឡប់មកវិញសប្តាហ៍ក្រោយ',
+  'Quick booking': 'កក់រហ័ស', 'Find the member you want to book (active members only).': 'ស្វែងរកសមាជិកដែលអ្នកចង់កក់ (សមាជិកសកម្មប៉ុណ្ណោះ)។', 'Session': 'វគ្គ', 'Bookings are confirmed instantly.': 'ការកក់ត្រូវបានបញ្ជាក់ភ្លាមៗ។',
+  'Pick a session \u2014 tap Book to confirm.': 'ជ្រើសរើសវគ្គ \u2014 ចុច "កក់" ដើម្បីបញ្ជាក់។', 'Search member by name, ID, phone or card\u2026': 'ស្វែងរកសមាជិកតាមឈ្មោះ លេខសម្គាល់ ទូរស័ព្ទ ឬកាត\u2026'
+});
+I18N.pat([
+  [/^max (\d+)$/, (m, n) => 'អតិបរមា ' + n],
+  [/^(\d+) held so far$/, (m, n) => 'បានប្រារព្ធរួច ' + n],
+  [/^Book: (.+)$/, (m, n) => 'កក់៖ ' + n],
+  [/^Edit remark for (.+)$/, (m, n) => 'កែចំណាំរបស់ ' + n],
+  [/^(\d+) bookings? made$/, (m, n) => 'បានកក់ ' + n],
+  [/^No conflicts for (\d+) sessions?: coach and room are free\.$/, (m, n) => 'គ្មានការប៉ះទង្គិចសម្រាប់ ' + n + ' វគ្គ៖ គ្រូបង្វឹក និងបន្ទប់ទំនេរ។'],
+  [/^is told about the (new|updated) class: (.+)$/, (m, k, r) => 'ត្រូវបានជូនដំណឹងអំពីថ្នាក់' + (k === 'new' ? 'ថ្មី' : 'ដែលបានកែ') + '៖ ' + r.replace(/\.$/, '').split(', ').map(x => I18N.t(x)).join(', ') + '។'],
+  [/^Told the class is open for member bookings \((\d+) spots\)\.$/, (m, n) => 'ជូនដំណឹងថាថ្នាក់បើកសម្រាប់សមាជិកកក់ (' + n + ' កន្លែង)។'],
+  [/^Cancelling changes the status from (.+) to (.+) and sends an alert to the coach and Front Desk\. Members are not notified automatically\.$/, (m, a, b) => 'ការបោះបង់នឹងប្តូរស្ថានភាពពី ' + I18N.t(a) + ' ទៅ ' + I18N.t(b) + ' ហើយផ្ញើការជូនដំណឹងទៅគ្រូបង្វឹក និងបុគ្គលិកទទួលភ្ញៀវ។ សមាជិកមិនត្រូវបានជូនដំណឹងដោយស្វ័យប្រវត្តិទេ។']
+]);
+I18N.add({ 'Low attendance': 'អ្នកចូលរួមតិច', 'Coach unavailable': 'គ្រូបង្វឹកមិនទំនេរ', 'Public holiday': 'ថ្ងៃឈប់សម្រាកសាធារណៈ', 'Court resurfacing': 'ការជួសជុលផ្ទៃទីលាន', 'You are working in this branch': 'អ្នកកំពុងធ្វើការនៅសាខានេះ' });
+I18N.pat([
+  [/^FULL \u2022 (\d+)\/(\d+) booked$/, (m, a, b) => 'ពេញ \u2022 បានកក់ ' + a + '/' + b],
+  [/^Notifications, (\d+) unread$/, (m, n) => 'ការជូនដំណឹង មិនទាន់អាន ' + n]
+]);
+I18N.add({ 'Pick an active member to book into this session.': 'ជ្រើសរើសសមាជិកសកម្មដើម្បីកក់ចូលវគ្គនេះ។', 'This session is full \u2014 booking is blocked.': 'វគ្គនេះពេញហើយ \u2014 មិនអាចកក់បានទេ។', 'Booked': 'បានកក់', 'Gold Family & Platinum only.': 'សម្រាប់តែហ្គោល្ដគ្រួសារ និងផ្លាទីនប៉ុណ្ណោះ។' });
+I18N.add({ 'Select one or more active members to book into this session.': 'ជ្រើសរើសសមាជិកសកម្មមួយ ឬច្រើន ដើម្បីកក់ចូលវគ្គនេះ។', 'Search member by name, ID or phone': 'ស្វែងរកសមាជិកតាមឈ្មោះ លេខសម្គាល់ ឬទូរស័ព្ទ', 'No member found': 'រកមិនឃើញសមាជិក', 'Try another search. Only active members who are not booked yet are listed.': 'សូមស្វែងរកផ្សេង។ បង្ហាញតែសមាជិកសកម្មដែលមិនទាន់បានកក់។', 'No spots left': 'គ្មានកន្លែងទំនេរ', 'No court access': 'គ្មានសិទ្ធិចូលទីលាន', 'Select at least one member.': 'សូមជ្រើសរើសសមាជិកយ៉ាងហោចណាស់ម្នាក់។' });
+I18N.pat([
+  [/^(\d+) selected \u00b7 (\d+) spots? left$/, (m, a, b) => 'បានជ្រើស ' + a + ' \u00b7 នៅសល់ ' + b + ' កន្លែង'],
+  [/^(\d+) spots? left$/, (m, n) => 'នៅសល់ ' + n + ' កន្លែង'],
+  [/^Book (\d+) members$/, (m, n) => 'កក់សមាជិក ' + n + ' នាក់'],
+  [/^(.+) plan not eligible$/, (m, p) => 'គម្រោង' + I18N.t(p) + 'មិនមានសិទ្ធិ']
+]);
+I18N.add({ 'Select all on this page': 'ជ្រើសរើសទាំងអស់ក្នុងទំព័រនេះ', 'Clear selection': 'សម្អាតការជ្រើសរើស' });
+I18N.pat([ [/^(\d+) selected$/, (m, n) => 'បានជ្រើស ' + n] ]);
+I18N.add({ 'The selected classes are already cancelled or completed.': 'ថ្នាក់ដែលបានជ្រើសរើសត្រូវបានលុបចោល ឬបានបញ្ចប់រួចហើយ។', 'Keep classes': 'រក្សាថ្នាក់ទាំងនោះ', 'classes': 'ថ្នាក់', 'Cancelling changes each status to CANCELLED_BY_CLUB and sends an alert to the coach and Front Desk for every class. Members are not notified automatically.': 'ការបោះបង់នឹងប្តូរស្ថានភាពនីមួយៗទៅ CANCELLED_BY_CLUB ហើយផ្ញើការជូនដំណឹងទៅគ្រូបង្វឹក និងបុគ្គលិកទទួលភ្ញៀវសម្រាប់ថ្នាក់នីមួយៗ។ សមាជិកមិនត្រូវបានជូនដំណឹងដោយស្វ័យប្រវត្តិទេ។' });
+I18N.pat([ [/^Cancel classes \((\d+)\)$/, (m, n) => 'បោះបង់ថ្នាក់ (' + n + ')'], [/^Cancel (\d+) class(?:es)?\?$/, (m, n) => 'បោះបង់ថ្នាក់ ' + n + '?'], [/^Cancel (\d+) class(?:es)?$/, (m, n) => 'បោះបង់ថ្នាក់ ' + n], [/^(\d+) class(?:es)? cancelled\.$/, (m, n) => 'បានបោះបង់ថ្នាក់ ' + n + '។'], [/^\+ (\d+) more$/, (m, n) => '+ ' + n + ' ទៀត'] ]);
+I18N.add({ 'Club Branches & Rooms': 'ក្លឹប សាខា និងបន្ទប់', 'Club details, branches and the rooms in each branch.': 'ព័ត៌មានក្លឹប សាខា និងបន្ទប់នៅក្នុងសាខានីមួយៗ។', 'Staff accounts and what each role is allowed to do.': 'គណនីបុគ្គលិក និងអ្វីដែលតួនាទីនីមួយៗត្រូវបានអនុញ្ញាតឱ្យធ្វើ។' });
+I18N.add({ 'Update this staff member\u2019s details, branch and role.': 'កែប្រែព័ត៌មាន សាខា និងតួនាទីរបស់បុគ្គលិក។' });
+I18N.pat([ [/^Delete users \((\d+)\)$/, (m, n) => 'លុបអ្នកប្រើប្រាស់ (' + n + ')'] ]);
+I18N.add({ 'You can\u2019t change your own role.': 'អ្នកមិនអាចប្តូរតួនាទីរបស់ខ្លួនឯងបានទេ។', 'All statuses': 'គ្រប់ស្ថានភាព', 'Disabled': 'បានបិទ' });
+I18N.add({ 'Status': 'ស្ថានភាព', 'Active': 'សកម្ម', 'A disabled user can\u2019t sign in.': 'អ្នកប្រើប្រាស់ដែលត្រូវបានបិទមិនអាចចូលប្រើបានទេ។', 'You can\u2019t disable your own account.': 'អ្នកមិនអាចបិទគណនីរបស់ខ្លួនឯងបានទេ។' });
+I18N.add({
+  'Corporate Discount': 'ការបញ្ចុះតម្លៃក្រុមហ៊ុនដៃគូ',
+  'Bank & Payment Partner Promo': 'ប្រូម៉ូសិនធនាគារ និងការទូទាត់',
+  'Telecom & Loyalty Apps': 'ទូរស័ព្ទ និងកម្មវិធីសមាជិក',
+  'Promo Code / Affiliate': 'កូដអ្នកផ្សព្វផ្សាយ (Influencer / KOL)',
+  'Cross-Promotion / Neighbor Partner': 'ដៃគូអាជីវកម្មជិតខាង',
+  'Student / University Discount': 'បញ្ចុះតម្លៃសិស្ស-និស្សិត',
+  'Referral Program': 'កម្មវិធីណែនាំមិត្ត',
+  'New category': 'ប្រភេទថ្មី', 'Create category': 'បង្កើតប្រភេទ', 'Category name *': 'ឈ្មោះប្រភេទ *',
+  'Corporate, bank partner, telecom, affiliate, student, referral or your own categories, applied at checkout.': 'ក្រុមហ៊ុន ធនាគារ ទូរស័ព្ទ អ្នកផ្សព្វផ្សាយ សិស្ស-និស្សិត ការណែនាំ ឬប្រភេទផ្ទាល់ខ្លួន ដែលអនុវត្តពេលទូទាត់។'
+});
+I18N.add({
+  'Discount for employees of partner companies.': 'ការបញ្ចុះតម្លៃសម្រាប់បុគ្គលិកក្រុមហ៊ុនដៃគូ។',
+  'Promotions with banks and payment providers, such as KHQR or cards.': 'ប្រូម៉ូសិនជាមួយធនាគារ និងអ្នកផ្តល់សេវាទូទាត់ ដូចជា KHQR ឬកាត។',
+  'Offers through telecom operators or loyalty and membership apps.': 'ការផ្តល់ជូនតាមរយៈក្រុមហ៊ុនទូរស័ព្ទ ឬកម្មវិធីសមាជិក។',
+  'Codes from influencers, KOLs or promotion partners.': 'កូដពី Influencer, KOL ឬដៃគូផ្សព្វផ្សាយ។',
+  'Discounts through neighbouring business partners.': 'ការបញ្ចុះតម្លៃតាមរយៈអាជីវកម្មជិតខាង។',
+  'Discount for students and university members.': 'ការបញ្ចុះតម្លៃសម្រាប់សិស្ស និងនិស្សិត។',
+  'Reward for members who refer a friend.': 'រង្វាន់សម្រាប់សមាជិកដែលណែនាំមិត្តភក្ដិ។',
+  'Any other discount applied at checkout.': 'ការបញ្ចុះតម្លៃផ្សេងទៀតពេលទូទាត់។',
+  'Your own category, applied at checkout.': 'ប្រភេទផ្ទាល់ខ្លួន អនុវត្តពេលទូទាត់។'
+});
+I18N.add({ 'Select a category': 'ជ្រើសរើសប្រភេទ', 'Choose a category.': 'សូមជ្រើសរើសប្រភេទ។', 'Choose a start date and an end date.': 'សូមជ្រើសរើសថ្ងៃចាប់ផ្តើម និងថ្ងៃបញ្ចប់។' });
+I18N.add({ 'Select date': 'ជ្រើសរើសថ្ងៃ' });
+/* Promo codes & discounts page, New Promotion drawer, Users page: remaining Khmer strings */
+I18N.add({
+  'All types': 'គ្រប់ប្រភេទ', 'Promo code': 'កូដប្រូម៉ូសិន', 'Checkout discount': 'ការបញ្ចុះតម្លៃពេលទូទាត់',
+  'Exhausted': 'អស់ចំនួន', 'Inactive': 'មិនសកម្ម', 'Scheduled': 'គ្រោងទុក', 'Expired': 'ផុតកំណត់', 'Promotion': 'ប្រូម៉ូសិន',
+  'Applies to': 'អនុវត្តចំពោះ', 'PROMO CODE': 'កូដប្រូម៉ូសិន', 'CHECKOUT': 'ពេលទូទាត់', 'Percentage': 'ភាគរយ', 'Fixed amount': 'ចំនួនថេរ',
+  'External / Checkout': 'ខាងក្រៅ / ពេលទូទាត់', 'Membership plans': 'គម្រោងសមាជិកភាព', 'used \u00b7 unlimited': 'បានប្រើ \u00b7 គ្មានកំណត់',
+  'Search promotions': 'ស្វែងរកប្រូម៉ូសិន', 'Filter by type': 'ចម្រាញ់តាមប្រភេទ', 'Filter by status': 'ចម្រាញ់តាមស្ថានភាព', 'Filter by role': 'ចម្រាញ់តាមតួនាទី',
+  'On \u2013 click to turn off': 'បើក \u2013 ចុចដើម្បីបិទ', 'Off \u2013 click to turn on': 'បិទ \u2013 ចុចដើម្បីបើក',
+  'Active \u2013 click to disable': 'សកម្ម \u2013 ចុចដើម្បីបិទ', 'Disabled \u2013 click to activate': 'បានបិទ \u2013 ចុចដើម្បីបើក',
+  'You can\u2019t disable your own account': 'អ្នកមិនអាចបិទគណនីរបស់ខ្លួនឯងបានទេ',
+  'Create a discount or offer': 'បង្កើតការបញ្ចុះតម្លៃ ឬការផ្តល់ជូន', 'Name *': 'ឈ្មោះ *', 'e.g. Summer sale': 'ឧ. បញ្ចុះតម្លៃរដូវក្តៅ', 'e.g. SPRING20': 'ឧ. SPRING20',
+  'Payment method': 'វិធីទូទាត់', 'Bank Transfer only': 'ផ្ទេរប្រាក់ធនាគារតែប៉ុណ្ណោះ', 'Schedule': 'កាលវិភាគ', '(optional)': '(ស្រេចចិត្ត)', 'Discount unit': 'ឯកតាបញ្ចុះតម្លៃ',
+  'Student': 'និស្សិត', 'Member referral': 'សមាជិកណែនាំ', 'KHQR partner bank': 'ធនាគារដៃគូ KHQR', 'Corporate partner': 'ក្រុមហ៊ុនដៃគូ',
+  '8 staff accounts \u00b7 assign a role to control what each person can see and do.': '8 គណនីបុគ្គលិក \u00b7 កំណត់តួនាទីដើម្បីគ្រប់គ្រងអ្វីដែលម្នាក់ៗអាចមើល និងធ្វើបាន។',
+  'All roles': 'គ្រប់តួនាទី', 'User': 'អ្នកប្រើប្រាស់', 'Created': 'ថ្ងៃបង្កើត', 'You': 'អ្នក',
+  'Which branch this staff member works at. "All branches" gives access to every branch.': 'សាខាដែលបុគ្គលិកនេះធ្វើការ។ "គ្រប់សាខា" អនុញ្ញាតឱ្យចូលប្រើគ្រប់សាខា។',
+  'e.g. Sokha Chan': 'ឧ. សុខា ចាន់', 'e.g. sokha.chan': 'ឧ. sokha.chan'
+});
+I18N.pat([
+  [/^(\d+) plans? in the system \u00b7 All plans, or pick specific ones \(e\.g\. (.+)\)\.$/, (m, n, ex) => n + ' គម្រោងក្នុងប្រព័ន្ធ \u00b7 គ្រប់គម្រោង ឬជ្រើសរើសជាក់លាក់ (ឧ. ' + ex + ')។'],
+  [/^\/ (\d+) used$/, (m, n) => '/ ' + n + ' បានប្រើ'],
+  [/^Pay by (.+)$/, (m, p) => 'ទូទាត់ដោយ ' + I18N.t(p)],
+  [/^(\d+) staff accounts? \u00b7 assign a role to control what each person can see and do\.$/, (m, n) => n + ' គណនីបុគ្គលិក \u00b7 កំណត់តួនាទីដើម្បីគ្រប់គ្រងអ្វីដែលម្នាក់ៗអាចមើល និងធ្វើបាន។'],
+  [/^Select (.+)$/, (m, n) => 'ជ្រើសរើស ' + n],
+  [/^Delete (\d+) promotions?\??$/, (m, n) => 'លុបប្រូម៉ូសិន ' + n]
+]);
+I18N.pat([ [/^Remove (.+)$/, (m, n) => 'លុប ' + I18N.t(n)] ]);
+(function () { if (!window.I18N) return;
+  I18N.add({ 'Paused': 'ផ្អាក', 'Paused – click to resume': 'ផ្អាក – ចុចដើម្បីបន្ត', 'On – click to pause': 'បើក – ចុចដើម្បីផ្អាក',
+    'Expired – duplicate it to run it again': 'ផុតកំណត់ – ចម្លងដើម្បីប្រើម្ដងទៀត', 'Limit reached – increase the usage limit to reuse it': 'ដល់កំណត់ហើយ – បង្កើនចំនួនប្រើ ដើម្បីប្រើបន្ត' });
+  I18N.pat([[/^Duplicate (.+)$/, (m, x) => 'ចម្លង ' + x], [/^Increase limit for (.+)$/, (m, x) => 'បង្កើនកំណត់ ' + x],
+    [/^(.+) created as a paused copy\. Review .*$/, (m, x) => x + ' ត្រូវបានចម្លងជាកំណែផ្អាក។ ពិនិត្យ រួចបើកវា។']]);
+})();
+(function () { if (!window.I18N) return;
+  I18N.add({ 'Members': 'សមាជិក', 'Promos': 'ប្រូម៉ូសិន', 'Max freeze': 'ផ្អាកអតិបរមា', 'Dependents': 'អ្នកអាស្រ័យ' });
+})();
+(function () { if (!window.I18N) return;
+  I18N.add({ 'Price': 'តម្លៃ', 'Usage': 'ការប្រើប្រាស់', 'Limits': 'ដែនកំណត់', '/ month': '/ ខែ', '/ year': '/ ឆ្នាំ', 'No promos': 'គ្មានប្រូម៉ូសិន', 'No dependents': 'គ្មានអ្នកអាស្រ័យ' });
+  I18N.pat([[/^Freeze up to (\d+) days$/, (m, n) => 'ផ្អាកបានដល់ ' + n + ' ថ្ងៃ'], [/^(\d+) members?$/, (m, n) => n + ' សមាជិក'], [/^(\d+) promos?$/, (m, n) => n + ' ប្រូម៉ូសិន'], [/^(\d+) dependents?$/, (m, n) => n + ' អ្នកអាស្រ័យ'], [/^(\$[\d.,]+) \/ year$/, (m, n) => n + ' / ឆ្នាំ']]);
+})();

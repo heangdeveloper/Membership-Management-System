@@ -9,6 +9,7 @@ const RBAC = (() => {
     { id: 'onboarding', group: 'Front desk', label: 'Onboarding & checkout',  icon: 'userplus' },
     { id: 'members', group: 'Manage', label: 'Members',                icon: 'users' },
     { id: 'bookings', group: 'Manage', label: 'Classes',               icon: 'cal' },
+    { id: 'club', group: 'Manage', label: 'Club Branches & Rooms',  icon: 'pin' },
     { id: 'users', group: 'Manage', label: 'User & access',          icon: 'shield' },
     { id: 'plans', group: 'Manage', label: 'Plans & promos',         icon: 'tag' },
     { id: 'shift', group: 'Report', label: 'Shift report',           icon: 'clock' },
@@ -47,7 +48,7 @@ const RBAC = (() => {
       label: 'Admin', user: 'Sreymom Ek',
       blurb: 'Full access: plans & promos, users & permissions, all receipts and income, approvals.',
       notify: ['freeze'],            // Admin: freeze requests only (see notifVisible in app.js)
-      tabs: ['dashboard', 'onboarding', 'members', 'bookings', 'users', 'plans', 'receipts', 'memreport'],
+      tabs: ['dashboard', 'onboarding', 'members', 'bookings', 'club', 'users', 'plans', 'receipts', 'memreport'],
       actions: ['onboard.create', 'discount.apply', 'discount.override', 'member.edit', 'member.delete', 'member.import', 'receipt.refund', 'card.tap', 'card.monitor',
                 'freeze.approve', 'member.override', 'access.override', 'user.manage', 'club.manage', 'plan.manage', 'promo.manage', 'receipts.shift', 'receipts.all',
                 'class.manage', 'booking.create', 'roster.view', 'attendance.mark']

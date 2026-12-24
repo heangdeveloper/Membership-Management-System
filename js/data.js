@@ -42,6 +42,8 @@ function seedState() {
     { id: 'PR-1', code: 'WELCOME10', name: 'Welcome offer — 10% off', plans: [], term: 'any', type: 'percent', value: 10, start: addDays(TODAY, -10), end: addDays(TODAY, 50), active: true, used: 12, limit: 50 },
     { id: 'PR-2', code: 'STAFF5', name: 'Staff referral — $5 off', plans: [], term: 'any', type: 'amount', value: 5, start: addDays(TODAY, -30), end: addDays(TODAY, 60), active: true, used: 3, limit: null },
     { id: 'PR-3', code: 'NY2027-GOLD', name: 'New Year — Gold & Platinum', plans: ['Gold Family', 'Platinum'], term: 'any', type: 'percent', value: 15, start: addDays(TODAY, -20), end: addDays(TODAY, 10), active: true, used: 30, limit: 30 },
+    { id: 'PR-5', code: 'SUMMER27', name: 'Summer kick-off — 20% off', plans: [], term: 'any', type: 'percent', value: 20, start: addDays(TODAY, 15), end: addDays(TODAY, 75), active: true, used: 0, limit: 100 },
+    { id: 'PR-6', code: 'FLASH5', name: 'Flash sale — $5 off', plans: [], term: 'any', type: 'amount', value: 5, start: addDays(TODAY, -45), end: addDays(TODAY, -15), active: true, used: 22, limit: 60 },
     { id: 'PR-4', code: 'KHMERNY', name: 'Khmer New Year — all plans', plans: [], term: 'any', type: 'percent', value: 10, start: addDays(TODAY, -30), end: addDays(TODAY, 30), active: false, used: 18, limit: 40 }
   ];
 
@@ -249,5 +251,5 @@ function seedState() {
     A(1, 7000, 'Sreymom Ek', 'admin', 'Access', 'User disabled', 'Rattana Chea · Front Desk')
   ];
   return { role: 'desk', sampleV: SAMPLE_V, accessSeedV: 2, overrides, users, club, audit, branches, tiers, settings, promos, members, receipts, sessions, freezes, visits, notifs,
-           seq: { override: 5, session: 41, audit: 100, branch: 3, room: 9, user: 9, member: 1031, card: 480131, receipt: 7016, freeze: 104, promo: 5, notif: 13, visit: 11 } };
+           seq: { override: 5, session: 41, audit: 100, branch: 3, room: 9, user: 9, member: 1031, card: 480131, receipt: 7016, freeze: 104, promo: 7, notif: 13, visit: 11 } };
 }
