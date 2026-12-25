@@ -6,6 +6,7 @@
   if (!window.matchMedia || !matchMedia('(hover: hover)').matches) return;   // touch screens keep their native behaviour
 
   var tip = null, cur = null, timer = null, watch = null, shown = false;
+  var pt = null;   // mouse position; null when the tooltip was opened from the keyboard
 
   function ensure() {
     if (tip) return tip;
@@ -38,11 +39,13 @@
 
   function textOf(el) { return (el.getAttribute('data-tt') || el.getAttribute('data-tip') || '').trim(); }
 
+  /* by the mouse pointer when hovering, else centred on the element (keyboard focus) */
   function place() {
     if (!cur || !tip) return;
     tip.style.left = '0px'; tip.style.top = '0px';
-    var r = cur.getBoundingClientRect(), tw = tip.offsetWidth, th = tip.offsetHeight, vw = window.innerWidth, gap = 8;
-    var below = r.top - th - gap < 6, top = below ? r.bottom + gap : r.top - th - gap;
+    var r = pt ? { left: pt.x, width: 0, top: pt.y, bottom: pt.y } : cur.getBoundingClientRect();
+    var tw = tip.offsetWidth, th = tip.offsetHeight, vw = window.innerWidth, gap = pt ? 12 : 8;
+    var below = r.top - th - gap < 6, top = below ? r.bottom + (pt ? 20 : gap) : r.top - th - gap;   // below the pointer needs room for the cursor itself
     var left = Math.max(8, Math.min(vw - tw - 8, r.left + r.width / 2 - tw / 2));
     tip.classList.toggle('below', below);
     tip.style.top = Math.round(top) + 'px'; tip.style.left = Math.round(left) + 'px';
@@ -68,7 +71,12 @@
     cur = null; shown = false;
   }
 
+  document.addEventListener('mousemove', function (e) {
+    pt = { x: e.clientX, y: e.clientY };
+    if (shown) place();
+  });
   document.addEventListener('mouseover', function (e) {
+    pt = { x: e.clientX, y: e.clientY };
     var el = owner(e.target);
     if (el === cur) return;
     if (!el) { if (cur) hide(); return; }
@@ -81,7 +89,7 @@
   });
   document.addEventListener('focusin', function (e) {
     var el = owner(e.target);
-    if (el && e.target.matches && e.target.matches(':focus-visible')) { clearTimeout(timer); show(el); }
+    if (el && e.target.matches && e.target.matches(':focus-visible')) { clearTimeout(timer); pt = null; show(el); }
   });
   document.addEventListener('focusout', hide);
   document.addEventListener('mousedown', hide, true);

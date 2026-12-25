@@ -5,6 +5,7 @@
 (function () {
   const D = {
     /* shell, dashboard */
+    'Collected by hour': 'ប្រាក់ប្រមូលបានតាមម៉ោង', 'Paid receipts in this shift': 'បង្កាន់ដៃបានបង់ក្នុងវេននេះ',
     'Membership · Phnom Penh': 'សមាជិកភាព · ភ្នំពេញ', 'Admin view.': 'ទិដ្ឋភាពអ្នកគ្រប់គ្រង។', 'Front Desk view.': 'ទិដ្ឋភាពផ្នែកទទួលភ្ញៀវ។', 'Coach view.': 'ទិដ្ឋភាពគ្រូបង្វឹក។',
     'Full access: plans & promos, users & permissions, all receipts and income, approvals.': 'សិទ្ធិពេញលេញ៖ គម្រោង និងប្រូម៉ូសិន អ្នកប្រើប្រាស់ និងសិទ្ធិ បង្កាន់ដៃ និងចំណូលទាំងអស់ ការអនុម័ត។',
     'Executive overview': 'ទិដ្ឋភាពទូទៅសម្រាប់ថ្នាក់ដឹកនាំ', 'Inside now': 'កំពុងនៅក្នុងក្លឹប', 'live from card gate': 'ផ្ទាល់ពីច្រកស្កេនកាត', 'Income today': 'ចំណូលថ្ងៃនេះ', 'Income this month': 'ចំណូលខែនេះ',
@@ -144,13 +145,13 @@
   const ATTR = ['placeholder', 'title', 'aria-label'], SKIP = { SCRIPT: 1, STYLE: 1, TEXTAREA: 1, CODE: 1 };
   function walk(root) {
     if (!root) return;
-    if (root.nodeType === 3) { const v = root.nodeValue; if (v && v.trim() && !SKIP[root.parentNode && root.parentNode.nodeName]) { const t = T(v); if (t !== v) root.nodeValue = t; } return; }
+    if (root.nodeType === 3) { const v = root.nodeValue; if (v && v.trim() && !SKIP[root.parentNode && root.parentNode.nodeName] && !(root.parentNode && root.parentNode.closest && root.parentNode.closest('[translate="no"]'))) { const t = T(v); if (t !== v) root.nodeValue = t; } return; }
     if (root.nodeType !== 1 || SKIP[root.nodeName]) return;
     const els = [root, ...root.querySelectorAll('[placeholder],[title],[aria-label]')];
     els.forEach(e => ATTR.forEach(a => { const v = e.getAttribute && e.getAttribute(a); if (v) { const t = T(v); if (t !== v) e.setAttribute(a, t); } }));
     const w = document.createTreeWalker(root, 4); let n; const nodes = [];
     while ((n = w.nextNode())) nodes.push(n);
-    nodes.forEach(x => { if (!SKIP[x.parentNode.nodeName]) { const v = x.nodeValue; if (v.trim()) { const t = T(v); if (t !== v) x.nodeValue = t; } } });
+    nodes.forEach(x => { if (!SKIP[x.parentNode.nodeName] && !(x.parentNode.closest && x.parentNode.closest('[translate="no"]'))) { const v = x.nodeValue; if (v.trim()) { const t = T(v); if (t !== v) x.nodeValue = t; } } });
   }
   function start() {
     if (obs || !document.body) return;
@@ -381,3 +382,61 @@ I18N.pat([ [/^Remove (.+)$/, (m, n) => 'លុប ' + I18N.t(n)] ]);
   I18N.add({ 'Price': 'តម្លៃ', 'Usage': 'ការប្រើប្រាស់', 'Limits': 'ដែនកំណត់', '/ month': '/ ខែ', '/ year': '/ ឆ្នាំ', 'No promos': 'គ្មានប្រូម៉ូសិន', 'No dependents': 'គ្មានអ្នកអាស្រ័យ' });
   I18N.pat([[/^Freeze up to (\d+) days$/, (m, n) => 'ផ្អាកបានដល់ ' + n + ' ថ្ងៃ'], [/^(\d+) members?$/, (m, n) => n + ' សមាជិក'], [/^(\d+) promos?$/, (m, n) => n + ' ប្រូម៉ូសិន'], [/^(\d+) dependents?$/, (m, n) => n + ' អ្នកអាស្រ័យ'], [/^(\$[\d.,]+) \/ year$/, (m, n) => n + ' / ឆ្នាំ']]);
 })();
+(function () { if (!window.I18N) return; I18N.add({ 'Show': 'បង្ហាញ', 'Hide': 'លាក់' }); })();
+(function () { if (!window.I18N) return; I18N.add({ 'Login password': 'ពាក្យសម្ងាត់ចូលប្រើ', '8+ characters, a letter and a digit': '៨តួអក្សរ​ឡើង​ទៅ មានអក្សរ និងលេខ', 'Confirm Password *': 'បញ្ជាក់ពាក្យសម្ងាត់ *', 'The user signs in with their': 'អ្នកប្រើចូលដោយប្រើ', 'User ID': 'លេខសម្គាល់អ្នកប្រើ', 'and this password. At least 8 characters, with a letter and a digit.': 'និងពាក្យសម្ងាត់នេះ។ យ៉ាងតិច ៨តួអក្សរ មានអក្សរ និងលេខ។' }); })();
+(function () { if (!window.I18N) return; I18N.add({ 'Print invoice': 'បោះពុម្ពវិក្កយបត្រ' }); I18N.pat([[/^Invoice (INV-\d+)$/, function (m, n) { return 'វិក្កយបត្រ ' + n; }], [/^Powered by (.+)$/, function (m, n) { return 'ដំណើរការដោយ ' + n; }]]); })();
+(function () { if (!window.I18N) return; I18N.add({ 'Access': 'ការចូលប្រើ', 'All access': 'ការចូលប្រើទាំងអស់', 'Default order': 'លំដាប់ដើម', 'Name A\u2013Z': 'ឈ្មោះ A\u2013Z', 'Price: low to high': 'តម្លៃ៖ ទាបទៅខ្ពស់', 'Price: high to low': 'តម្លៃ៖ ខ្ពស់ទៅទាប', 'Most members': 'សមាជិកច្រើនជាងគេ', 'Expand all': 'បើកទាំងអស់', 'Collapse all': 'បិទទាំងអស់', 'Plan rules': 'លក្ខខណ្ឌគម្រោង', 'Access entitlements': 'សិទ្ធិចូលប្រើ', 'No facilities': 'គ្មានកន្លែង', 'Monthly': 'ប្រចាំខែ', 'Yearly': 'ប្រចាំឆ្នាំ', 'Freeze': 'ផ្អាក', 'Dependents': 'អ្នកពឹងផ្អែក', 'Perks': 'អត្ថប្រយោជន៍', 'None': 'គ្មាន', 'Unlimited': 'គ្មានដែនកំណត់', 'Included': 'រួមបញ្ចូល', 'Add-on': 'បន្ថែម', 'Optional': 'ជម្រើស', 'Priority': 'អាទិភាព' }); I18N.pat([[/^(\d+) of (\d+) facilities$/, function (m, a, b) { return a + ' ក្នុងចំណោម ' + b + ' កន្លែង'; }], [/^Includes (.+)$/, function (m, n) { return 'រួមមាន ' + n; }], [/^up to (\d+) days$/, function (m, n) { return 'រហូតដល់ ' + n + ' ថ្ងៃ'; }]]); })();
+
+(function () { if (!window.I18N) return; I18N.pat([[/^\s*of (\d+) facilities\s*$/, function (m, n) { return ' នៃ ' + n + ' កន្លែង'; }]]); })();
+
+(function () { if (!window.I18N) return; I18N.add({ 'All plans': 'គ្រប់គម្រោង' }); })();
+
+(function () { if (!window.I18N) return; I18N.add({ 'Bookable classes': 'ថ្នាក់ដែលអាចកក់បាន', 'Open to members during club hours.': 'បើកសម្រាប់សមាជិកក្នុងម៉ោងបើកក្លឹប។', 'No limit on visits.': 'គ្មានកំណត់ចំនួនដងចូល។', 'Included, with priority when booking.': 'រួមបញ្ចូល ហើយមានអាទិភាពពេលកក់។', 'Only with a paid add-on on top of the plan.': 'តែជាមួយសេវាបន្ថែមដែលបង់ប្រាក់ បន្ថែមលើគម្រោង។', 'Can be added to the plan for an extra fee.': 'អាចបន្ថែមលើគម្រោងដោយបង់ថ្លៃបន្ថែម។', 'No upcoming sessions open to this plan': 'មិនមានវគ្គខាងមុខដែលបើកសម្រាប់គម្រោងនេះទេ' });
+  I18N.pat([[/^Checked by: (.+)$/, function (m, n) { return 'ត្រួតពិនិត្យតាម៖ ' + n; }], [/^(\d+) upcoming sessions? across (\d+) classe?s?$/, function (m, a, b) { return a + ' វគ្គខាងមុខ ក្នុង ' + b + ' ថ្នាក់'; }], [/^Up to (\d+) visits? per (\w+); extra visits are denied\.$/, function (m, a, p) { return 'ឥតលើស ' + a + ' ដង/' + ({ week: 'សប្តាហ៍', day: 'ថ្ងៃ', year: 'ឆ្នាំ', month: 'ខែ' }[p] || p) + '; ការចូលលើសនឹងត្រូវបដិសេធ។'; }]]); })();
+
+(function () { if (!window.I18N) return; I18N.add({ 'Attendance rate': 'អត្រាចូលរួម', 'My classes this week': 'ថ្នាក់របស់ខ្ញុំសប្តាហ៍នេះ', 'Present': 'មានវត្តមាន', 'Not marked yet': 'មិនទាន់កត់ត្រា', 'Members I coach': 'សមាជិកដែលខ្ញុំបង្វឹក', 'Class fill rate': 'អត្រាពេញថ្នាក់', 'My schedule': 'កាលវិភាគរបស់ខ្ញុំ', 'Today and the next 7 days': 'ថ្ងៃនេះ និង ៧ ថ្ងៃខាងមុខ', 'Members to follow up': 'សមាជិកត្រូវតាមដាន', 'Most no-shows in the last 4 weeks': 'អវត្តមានច្រើនបំផុតក្នុង ៤ សប្តាហ៍ចុងក្រោយ', 'No no-shows. Nice work.': 'គ្មានអ្នកអវត្តមានទេ។ ល្អណាស់។', 'No classes scheduled.': 'មិនមានថ្នាក់ក្នុងកាលវិភាគទេ។', 'No classes in the next 7 days.': 'គ្មានថ្នាក់ក្នុង ៧ ថ្ងៃខាងមុខទេ។', 'Next 7 days · booked vs. capacity': 'ក្នុង ៧ ថ្ងៃខាងមុខ · ការកក់ធៀបនឹងចំណុះ', 'No-shows': 'អវត្តមាន', 'Open roster': 'បើកបញ្ជីឈ្មោះ' });
+  I18N.pat([[/^next at (\S+) · (.+)$/, function (m, t, n) { return 'បន្ទាប់ម៉ោង ' + t + ' · ' + n; }], [/^(\d+)% of (\d+) spots today$/, function (m, p, c) { return p + '% នៃ ' + c + ' កន្លែងថ្ងៃនេះ'; }], [/^last 4 weeks · (\d+) present$/, function (m, n) { return '៤ សប្តាហ៍ចុងក្រោយ · ' + n + ' មានវត្តមាន'; }], [/^(\d+) members · last 4 weeks$/, function (m, n) { return n + ' សមាជិក · ៤ សប្តាហ៍ចុងក្រោយ'; }]]); })();
+
+(function () { if (!window.I18N) return; I18N.pat([[/^View all (\d+) in Classes$/, function (m, n) { return 'មើលទាំង ' + n + ' ក្នុងថ្នាក់'; }]]); })();
+
+(function () { if (!window.I18N) return; I18N.add({ 'One day': 'មួយថ្ងៃ', 'Monday': 'ថ្ងៃច័ន្ទ', 'Tuesday': 'ថ្ងៃអង្គារ', 'Wednesday': 'ថ្ងៃពុធ', 'Thursday': 'ថ្ងៃព្រហស្បតិ៍', 'Friday': 'ថ្ងៃសុក្រ', 'Saturday': 'ថ្ងៃសៅរ៍', 'Sunday': 'ថ្ងៃអាទិត្យ' }); })();
+
+(function () { if (!window.I18N) return; I18N.add({ '1 day': '១ ថ្ងៃ' }); I18N.pat([[/^\u00b7 (\d+) days?$/, function (m, n) { return '· ' + n + ' ថ្ងៃ'; }]]); })();
+
+/* Front Desk pages: dashboard, onboarding and shift report */
+I18N.add({
+  "Shift report": "របាយការណ៍វេន", "Receipts": "បង្កាន់ដៃ", "Receipts collected": "ប្រាក់ទទួលតាមបង្កាន់ដៃ", "per day": "ក្នុងមួយថ្ងៃ", "per week": "ក្នុងមួយសប្ដាហ៍",
+  "Admitted": "អនុញ្ញាតចូល", "Denied": "បដិសេធ", "Mar": "ខែមីនា", "Apr": "ខែមេសា", "May": "ខែឧសភា", "Jun": "ខែមិថុនា",
+  "Total collected": "ប្រាក់ប្រមូលសរុប", "Cash to hand over": "សាច់ប្រាក់ត្រូវប្រគល់", "Cash collected this shift": "សាច់ប្រាក់ប្រមូលក្នុងវេននេះ", "paid in this shift": "បានបង់ក្នុងវេននេះ",
+  "New members · Renewals": "សមាជិកថ្មី · ការបន្ត", "Refunds & voids": "ការសងប្រាក់ និងការលុបចោល", "Collected by payment type": "ប្រាក់ប្រមូលតាមប្រភេទទូទាត់",
+  "Time": "ម៉ោង", "PAID": "បានបង់", "REFUNDED": "បានសងប្រាក់", "VOID": "បានលុបចោល", "No receipts in this shift yet.": "មិនទាន់មានបង្កាន់ដៃក្នុងវេននេះទេ។", "No receipts.": "គ្មានបង្កាន់ដៃ។",
+  "Quick book": "កក់រហ័ស", "Email or Telegram": "អ៊ីមែល ឬ Telegram", "ID number": "លេខអត្តសញ្ញាណ", "Branch *": "សាខា *",
+  "No dependents added. Gold Family allows up to 3. Date of birth decides Junior / Minor eligibility.": "មិនទាន់បានបន្ថែមអ្នកអាស្រ័យទេ។ ហ្គោល្ដគ្រួសារអនុញ្ញាតរហូតដល់ 3 នាក់។ ថ្ងៃកំណើតកំណត់សិទ្ធិកុមារ / អនីតិជន។",
+  "Plan, promo & payment": "គម្រោង ប្រូម៉ូសិន និងការទូទាត់", "2× / month": "2× / ខែ", "2× / week": "2× / សប្ដាហ៍", "Apply": "អនុវត្ត",
+  "Pick a promo or type its code and press Apply.": "ជ្រើសរើសប្រូម៉ូសិន ឬបញ្ចូលកូដ ហើយចុច អនុវត្ត។",
+  "Presets are managed by Admin in Plans & promos. Capped at 20% of the plan price for Front Desk; Admin can override.": "ប្រូម៉ូសិនត្រូវបានគ្រប់គ្រងដោយអ្នកគ្រប់គ្រងក្នុង គម្រោង និងប្រូម៉ូសិន។ បុគ្គលិកទទួលភ្ញៀវបញ្ចុះបានអតិបរមា 20% នៃតម្លៃគម្រោង។ អ្នកគ្រប់គ្រងអាចលើសពីនេះបាន។",
+  "Scan with any bank app": "ស្កេនជាមួយកម្មវិធីធនាគារណាមួយ", "Collect at the desk": "ទទួលប្រាក់នៅបញ្ជរ", "Tap or insert on terminal": "ប៉ះ ឬស៊កកាតលើម៉ាស៊ីន",
+  "Bank Transfer": "ផ្ទេរតាមធនាគារ", "Transfer to the club account": "ផ្ទេរចូលគណនីក្លឹប",
+  "name@email.com or @username": "name@email.com ឬ @username", "National ID or passport no.": "លេខអត្តសញ្ញាណប័ណ្ណ ឬលិខិតឆ្លងដែន", "Have a code? e.g. WELCOME10": "មានកូដទេ? ឧ. WELCOME10"
+});
+I18N.pat([ [/^(\d+) reversals?$/, (m, n) => "ការបញ្ច្រាស " + n], [/^Signed in as (.+) \((.+)\)\.$/, (m, n, r) => "បានចូលជា " + n + " (" + I18N.t(r) + ")។"] ]);
+
+/* notification dropdown */
+I18N.add({
+  "Load more": "មើលបន្ថែម", "Payment received": "បានទទួលការទូទាត់", "Entry denied": "បដិសេធការចូល", "Checked in": "បានចូល", "Freeze requested": "បានស្នើសុំផ្អាក"
+});
+I18N.pat([
+  [/^Promo live: (.+)$/, (m, c) => "ប្រូម៉ូសិនកំពុងដំណើរការ៖ " + c], [/^(.+) tapped card at the gate$/, (m, n) => n + " បានស្កេនកាតនៅច្រកចូល"],
+  [/^(\d+) (min|h|d) ago$/, (m, n, u) => n + " " + ({ min: "នាទី", h: "ម៉ោង", d: "ថ្ងៃ" })[u] + "មុន"]
+]);
+I18N.pat([
+  [/^(\$[\d,.]+) via (.+)$/, (m, v, x) => v + " តាម " + I18N.t(x)], [/^membership EXPIRED$/, () => "សមាជិកភាពផុតកំណត់"], [/^awaiting Admin$/, () => "រង់ចាំអ្នកគ្រប់គ្រង"],
+  [/^(.+) (−\d+%) until (.+)$/, (m, p, d, u) => p + " " + d + " រហូតដល់ " + u]
+]);
+I18N.add({ "Collected by day": "ប្រាក់ប្រមូលបានតាមថ្ងៃ", "Collected by week": "ប្រាក់ប្រមូលបានតាមសប្ដាហ៍", "Paid receipts in this period": "បង្កាន់ដៃបានបង់ក្នុងរយៈពេលនេះ", "No receipts in this period.": "គ្មានបង្កាន់ដៃក្នុងរយៈពេលនេះទេ។", "Cash collected": "សាច់ប្រាក់ប្រមូលបាន" });
+I18N.add({ "Search receipt or member": "ស្វែងរកបង្កាន់ដៃ ឬសមាជិក", "Search receipts": "ស្វែងរកបង្កាន់ដៃ", "All payment types": "ប្រភេទទូទាត់ទាំងអស់", "All statuses": "ស្ថានភាពទាំងអស់", "No receipts match.": "គ្មានបង្កាន់ដៃត្រូវគ្នា។" });
+I18N.add({ "Payment type": "ប្រភេទទូទាត់", "Amount": "ចំនួនទឹកប្រាក់", "Share": "ចំណែក", "Hour": "ម៉ោង", "Day": "ថ្ងៃ", "Week": "សប្ដាហ៍", "Search": "ស្វែងរក" });
+I18N.add({ "Discounts given": "ការបញ្ចុះតម្លៃ" });
+I18N.pat([ [/^(\d+) discounted receipts?$/, (m, n) => "បង្កាន់ដៃបញ្ចុះតម្លៃ " + n] ]);
+I18N.add({ "Confirm booking?": "បញ្ជាក់ការកក់?", "Confirm booking": "បញ្ជាក់ការកក់", "The member takes one spot in this session.": "សមាជិកនឹងប្រើកន្លែងមួយក្នុងវគ្គនេះ។", "Pick a session and tap Book.": "ជ្រើសរើសវគ្គ ហើយចុចកក់។", "You will be asked to confirm each booking.": "អ្នកនឹងត្រូវបញ្ជាក់រាល់ការកក់។" });
+I18N.add({ "AI Member Assistant": "ជំនួយការសមាជិក AI", "Prototype · read-only": "គំរូសាកល្បង · អានបានតែប៉ុណ្ណោះ", "Ask about a member or class": "សួរអំពីសមាជិក ឬថ្នាក់", "Your question": "សំណួររបស់អ្នក", "Send": "ផ្ញើ" });

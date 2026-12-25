@@ -29,6 +29,7 @@ const IC = {
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.6 3-6 7-6s7 2.4 7 6"/><path d="M16 4.5a3.5 3.5 0 010 7M18 14.5c2.2.6 4 2.4 4 5.5"/>',
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',
+  spark: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M3 6h18M3 12h18M3 18h18"/>',
   check: '<circle cx="12" cy="12" r="9"/><path d="M8 12.5l3 3 5-6"/>', alert: '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>', snow: '<path d="M12 2v20M3.5 7l17 10M20.5 7l-17 10"/>',
@@ -44,6 +45,16 @@ const ico = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n] 
 window.APP_ICON = n => IC[n] ? ico(n) : '';
 
 /* deterministic QR-style pattern (illustrative, not scannable) */
+/* Code 128 (set B) barcode as an SVG: scannable invoice number */
+const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+function barcode128(text, cls = 'bc128') {
+  const v = [104]; let sum = 104;
+  [...String(text)].forEach((ch, i) => { const c = ch.charCodeAt(0) - 32; if (c < 0 || c > 95) return; v.push(c); sum += c * (i + 1); });
+  v.push(sum % 103, 106);
+  let x = 10, bars = '', bar = true;
+  v.forEach(k => { for (const w of C128[k]) { if (bar) bars += `<rect x="${x}" y="0" width="${w}" height="60"/>`; x += +w; bar = !bar; } bar = true; });
+  return `<svg class="${cls}" viewBox="0 0 ${x + 10} 60" preserveAspectRatio="none" role="img" aria-label="Barcode ${esc(text)}" fill="currentColor">${bars}</svg>`;
+}
 function qrSvg(text, cls = 'qr') {
   let h = 2166136261; for (const c of text) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
   const N = 25; let s = (h >>> 0) || 1; const rnd = () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; };
@@ -350,10 +361,66 @@ function topBranch() {
   const b = myBranch(), name = b ? branchName(b) : 'All branches';
   return `<span class="top-branch" title="${b ? 'You are working in this branch' : 'Admin: every branch'}">${ico(b ? 'pin' : 'globe')}<span>${esc(name)}</span></span>`;
 }
+/* ---------- AI Member Assistant (prototype) ----------
+   A side panel for Admin and Front Desk, opened next to the bell. There is no AI model or server yet: aiAnswer() matches a
+   few question types against the club data in the viewed branch. It only reads; it never changes a record. */
+const aiOn = () => S.role === 'admin' || S.role === 'desk';
+const AI_ASK = ['Who expires this week?', 'Which classes have space today?', 'Can Dara use the pool?', 'Draft a renewal message for Dara'];
+const AI_FAC = [[/pool|swim/, 'Swimming Pool'], [/court|tennis/, 'Tennis Courts'], [/sauna|steam/, 'Steam / Sauna'], [/machine/, 'Powered Machines'], [/weight|gym/, 'Free Weights'], [/recovery|ice bath|locker/, 'Recovery / Add-ons']];
+const aiList = items => '<ul>' + items.slice(0, 8).map(x => '<li>' + x + '</li>').join('') + '</ul>' + (items.length > 8 ? '<p class="muted sm">and ' + (items.length - 8) + ' more</p>' : '');
+/* members named in the question: by ID or full name first, else by any one part of the name */
+function aiWho(q) {
+  const all = MEMS(), words = q.split(/[^a-z0-9-]+/);
+  const exact = all.filter(m => q.includes(m.name.toLowerCase()) || words.includes(m.id.toLowerCase()));
+  return exact.length ? exact : all.filter(m => m.name.toLowerCase().split(/\s+/).some(p => p.length > 2 && words.includes(p)));
+}
+function aiAnswer(text) {
+  const q = text.toLowerCase(), who = aiWho(q), fac = AI_FAC.find(f => f[0].test(q));
+  if (who.length > 1) return 'I found ' + who.length + ' members. Ask again with the full name or ID:' + aiList(who.map(m => '<b>' + esc(m.name) + '</b> \u00b7 ' + m.id));
+  if (who.length === 1) {
+    const m = who[0], e = main(m), st = status(m), name = '<b>' + esc(m.name) + '</b>';
+    if (fac) {
+      const inPlan = hasAccess(m, fac[1]);
+      if (st !== 'ACTIVE') return '<b>No.</b> ' + name + ' can\u2019t use it now: the membership is ' + st.toLowerCase() + '.';
+      return inPlan ? '<b>Yes.</b> ' + name + '\u2019s ' + esc(e.tier) + ' membership includes ' + fac[1] + '. Visit limits are still checked at the gate.'
+        : '<b>No.</b> ' + fac[1] + ' is not in ' + name + '\u2019s ' + esc(e.tier) + ' plan.';
+    }
+    if (/draft|message|remind|renew/.test(q)) return 'Draft for ' + name + '. Check it before sending:<blockquote>Hello ' + esc(m.name.split(' ')[0]) + ', your ' + esc(e.tier) + ' membership at ' + esc(S.club.name || 'Riverside Sports Club') + (e.expiry < TODAY ? ' expired on ' : ' ends on ') + show(e.expiry) + '. Visit the front desk to renew. See you soon!</blockquote>';
+    return name + ' \u00b7 ' + m.id + aiList(['Plan: ' + esc(e.tier), 'Status: ' + st, (e.expiry < TODAY ? 'Expired: ' : 'Expires: ') + show(e.expiry), 'Phone: ' + esc(m.phone || '\u2014')]);
+  }
+  if (/expir|renew|due|laps/.test(q)) {
+    const n = (q.match(/(\d+)\s*day/) || [])[1], days = n ? +n : /today/.test(q) ? 0 : /month/.test(q) ? 30 : 7, to = addDays(TODAY, days);
+    const list = MEMS().filter(m => !m.parentId && m.expiry >= TODAY && m.expiry <= to).sort((a, b) => a.expiry.localeCompare(b.expiry));
+    const when = days === 0 ? 'today' : 'in the next ' + days + ' days';
+    return list.length ? '<b>' + list.length + '</b> membership' + (list.length === 1 ? '' : 's') + ' end' + (list.length === 1 ? 's' : '') + ' ' + when + ':' + aiList(list.map(m => '<b>' + esc(m.name) + '</b> \u00b7 ' + esc(m.tier) + ' \u00b7 ' + show(m.expiry))) : 'No memberships end ' + when + '.';
+  }
+  if (/class|session|space|spot|court/.test(q)) {
+    const day = /tomorrow/.test(q) ? addDays(TODAY, 1) : TODAY, tonight = /tonight|evening/.test(q), label = day === TODAY ? (tonight ? 'tonight' : 'today') : 'tomorrow';
+    const list = classScope().filter(x => x.date === day && sStatus(x)[0] === 'SCHEDULED' && x.booked.length < x.cap && (!tonight || x.time >= '17:00')).sort((a, b) => a.time.localeCompare(b.time));
+    return list.length ? 'Sessions with space ' + label + ':' + aiList(list.map(x => '<b>' + x.time + ' ' + esc(x.title) + '</b> \u00b7 ' + (x.cap - x.booked.length) + ' left \u00b7 ' + esc(x.loc))) : 'No sessions with space ' + label + '.';
+  }
+  return 'I can\u2019t answer that yet. Try asking who expires soon, which classes have space, or about a member by name (plan, access or a renewal message).';
+}
+const aiLog = () => (ui.ai || []).map(x => x.me ? '<div class="ai-msg me">' + esc(x.t) + '</div>' : '<div class="ai-msg">' + x.t + '</div>').join('')
+  || '<div class="ai-empty">' + ico('spark') + '<b>Ask about members and classes</b><span>Answers come from the club records. Nothing is changed.</span></div>';
+function aiSend(text) {
+  const t = text.trim(); if (!t || !aiOn()) return;
+  (ui.ai || (ui.ai = [])).push({ me: true, t }, { t: aiAnswer(t) });
+  const L = $('#aiLog'); if (L) { L.innerHTML = aiLog(); const mine = L.querySelectorAll('.ai-msg.me'); L.scrollTop = mine[mine.length - 1].offsetTop - L.offsetTop - 12; }
+  const i = $('#aiq'); if (i) { i.value = ''; i.focus(); }
+}
+function dAssist() {
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right ai-drawer" role="dialog" aria-modal="true" aria-label="AI Member Assistant">
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('spark')}</span><div><h2>AI Member Assistant</h2><p class="muted sm">Prototype \u00b7 read-only</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <div class="ai-log" id="aiLog" role="log" aria-live="polite" translate="no">${aiLog()}</div>
+    <div class="ai-foot"><div class="ai-chips">${AI_ASK.map(a => `<button type="button" class="chip-btn" data-act="aiAsk" data-id="${esc(a)}">${esc(a)}</button>`).join('')}</div>
+      <form class="ai-form" data-form="assist" autocomplete="off"><input type="text" id="aiq" placeholder="Ask about a member or class" aria-label="Your question" maxlength="200"><button type="submit" class="btn primary">Send</button></form></div></aside>`;
+}
+
 function renderTop() {
   const t = RBAC.TABS.find(x => x.id === ui.tab), r = RBAC.ROLES[S.role];
   $('#top').innerHTML = `<button class="icon-btn burger" data-act="toggleSide" aria-label="Toggle sidebar" aria-expanded="${!prefs.collapsed}" title="Toggle sidebar">${ico('menu')}</button><h1 class="sr-only">${esc(tr(t.label))}</h1><div class="grow"></div>
-    <div class="top-right">${topBranch()}<span class="top-sep" aria-hidden="true"></span><div class="notif" id="notif"></div><span class="top-sep" aria-hidden="true"></span>
+    <div class="top-right">${topBranch()}<span class="top-sep" aria-hidden="true"></span>${aiOn() ? `<button type="button" class="icon-btn ai-btn" data-act="aiOpen" aria-label="AI Member Assistant" title="AI Member Assistant">${ico('spark')}</button>` : ''}<div class="notif" id="notif"></div><span class="top-sep" aria-hidden="true"></span>
       <div class="profile-wrap"><button class="avatar-btn" data-act="toggleProfile" aria-haspopup="menu" aria-expanded="${ui.profileOpen}" aria-label="Account menu — ${esc(r.user)}, ${esc(r.label)}"><span class="av">${userAvatar(S.role)}</span></button>${ui.profileOpen ? profileMenu() : ''}</div>
     </div>`;
   renderBell();
@@ -454,7 +521,7 @@ function tabOnboarding() {
       <div class="seg ob-term" role="radiogroup" aria-label="Billing">${['Monthly', 'Yearly'].map(v => `<label><input type="radio" name="term" data-ob="term" value="${v}" ${ob.term === v ? 'checked' : ''}>${v}</label>`).join('')}</div></div>
       <div class="plan-pick" role="radiogroup" aria-label="Plan">${(renew ? S.tiers.filter(x => planOn(x) || x.name === ob.plan) : S.tiers.filter(x => tierAt(x, ob.branch) && planOn(x))).map(x => `<label><input type="radio" name="plan" data-ob="plan" value="${esc(x.name)}" ${ob.plan === x.name ? 'checked' : ''}><b>${esc(x.name)}</b><span class="muted sm">${money(ob.term === 'Yearly' ? x.yearly : x.monthly)} / ${ob.term === 'Yearly' ? 'year' : 'month'}</span><span class="sm">${x.maxDeps ? `Up to ${x.maxDeps} dependents` : 'Individual'}</span>${entList(x)}</label>`).join('') || '<p class="muted sm">No plan is available at this branch yet. Add one in Plans &amp; promos.</p>'}</div></section>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Promo &amp; discount</h4></div>
-      <div class="ob-fields two"><label><span class="lb">Plan promo</span><select data-ob="promo"><option value="">No promo</option>${opts(promos.map(p => [p.id, `${p.code} · ${p.name} (${promoText(p)})`]), ob.promo)}</select><div class="promo-apply"><input type="text" id="promoCode" maxlength="20" placeholder="Have a code? e.g. WELCOME10" aria-label="Promo code" autocomplete="off" style="text-transform:uppercase"><button type="button" class="btn" data-act="promoApply">Apply</button></div><span class="hint">${promos.length ? 'Pick a promo or type its code and press Apply.' : 'No active promo for this plan and billing period.'}</span></label>
+      <div class="ob-fields two"><label><span class="lb">Plan promo</span><select data-ob="promo"><option value="">No promo</option>${opts(promos.map(p => [p.id, `${p.code} · ${p.name} (${promoText(p)})`]), ob.promo)}</select>${promos.length ? '' : '<span class="hint">No active promo for this plan and billing period.</span>'}</label>
       <label><span class="lb">External / checkout discount</span><select data-ob="disc">${opts(applicableDiscs(ob.plan, ob.method, ob.term).map(d => [d.id, d.label]), ob.disc)}</select><span class="hint">Presets are managed by Admin in Plans &amp; promos. Capped at ${S.settings.deskDiscountCapPct}% of the plan price for Front Desk; Admin can override.</span></label></div>
       ${ob.disc === 'custom' ? `<div class="ob-fields two" style="margin-top:12px"><label><span class="lb">Amount ($)</span><input type="number" min="0" step="0.5" data-ob="custom" value="${esc(ob.custom)}"></label><label><span class="lb">Reason</span><input type="text" data-ob="reason" value="${esc(ob.reason)}" placeholder="e.g. Partner gym voucher"></label></div>` : ''}</section>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Payment</h4>
@@ -491,27 +558,65 @@ function receiptHtml(r) {
 }
 const invNo = r => 'INV-' + String(r.id).replace(/^R-/, '');
 function invoiceHtml(r) {
+  const L = (en, km) => (prefs.lang === 'km' ? km : en);
   const m = member(r.memberId), c = S.club || {}, n = r.cardFee ? Math.round(r.cardFee / S.settings.cardFee) : 0;
-  const contact = m ? [m.phone && m.phone !== '\u2014' ? m.phone : '', m.email || m.telegram || ''].filter(Boolean).join(' \u00b7 ') : '';
-  const inBr = S.branches.find(b => b.id === r.branch);
-  const row = (d, q, amt, cls = '') => `<tr class="${cls}"><td>${d}</td><td class="r">${q}</td><td class="r">${amt}</td></tr>`;
-  return `<article class="inv" id="invoice" aria-label="Invoice ${invNo(r)}">
-    <header class="inv-h"><div class="inv-brand"><span class="logo" aria-hidden="true">${esc((c.name || 'R')[0])}</span><div><b>${esc(c.name || 'Riverside Sports Club')}</b><span>${esc(inBr ? inBr.name : c.city || '')}</span><span>${esc([(inBr && inBr.phone) || c.phone, c.email].filter(Boolean).join(' \u00b7 '))}</span></div></div>
-      <div class="inv-meta"><span class="inv-title">INVOICE</span><b>${invNo(r)}</b><span>${show(r.date)} \u00b7 ${showT(r.at)}</span><span class="inv-paid">${ico('tick')}PAID</span></div></header>
-    <div class="inv-parties"><div><small>Billed to</small><b>${esc(m ? m.name : r.memberId)}</b><span>${m ? esc(m.id) : ''}${m ? ' \u00b7 ' + esc(main(m).tier) + ' ' + esc(main(m).term) : ''}</span>${contact ? `<span>${esc(contact)}</span>` : ''}</div>
-      <div><small>Payment</small><b>${esc(r.method)}</b><span>${esc(r.kind)}</span><span>Received by ${esc(r.by)}</span></div></div>
-    <table class="inv-t"><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Amount</th></tr></thead><tbody>
-      ${row(esc(r.tier) + ' membership \u00b7 ' + esc(r.term), 1, money(r.base))}
-      ${n ? row('Club Access Card <span class="muted">(' + money(S.settings.cardFee) + ' each)</span>', n, money(r.cardFee)) : ''}
-      ${r.promo ? row('Promo <span class="promo-chip">' + esc(r.promoCode) + '</span>', '', '\u2212' + money(r.promo), 'neg') : ''}
-      ${r.ext ? row(esc(r.extLabel), '', '\u2212' + money(r.ext), 'neg') : ''}
-    </tbody><tfoot><tr><td colspan="2">Total paid</td><td class="r">${money(r.total)}</td></tr></tfoot></table>
-    <footer class="inv-f">Thank you for joining ${esc(c.name || 'the club')}. Please keep this invoice for your records.</footer></article>`;
+  const inBr = S.branches.find(b => b.id === r.branch), fx = (S.settings && S.settings.fx) || 4100;
+  const phone = m && m.phone && m.phone !== '\u2014' ? m.phone : '';
+  const riel = usd => Math.round(usd * fx / 100) * 100;
+  const khr = v => Number(v).toLocaleString('en-US') + ' \u17db';
+  const row = (d, q, p, dc, amt) => `<tr><td>${d}</td><td class="r">${q}</td><td class="r">${p}</td><td class="r">${dc}</td><td class="r">${amt}</td></tr>`;
+  const sub = r.base + (r.cardFee || 0), disc = (r.promo || 0) + (r.ext || 0);
+  /* Discount cell: the amount taken off plus the figure the front desk picked (percent or fixed) */
+  const pr = r.promoCode ? (S.promos || []).find(p => p.code === r.promoCode) : null, ex = r.extId ? ((S.settings.extDiscounts || []).find(d => d.id === r.extId)) : null;
+  const pick = (amt, def, label) => {
+    let t = def && def.value != null && def.type !== 'none' ? (def.type === 'percent' ? def.value + '%' : money(def.value)) : '';
+    if (!t && label) { const mm = /\((\d+(?:\.\d+)?%)\)/.exec(label); if (mm) t = mm[1]; }
+    if (!t && r.base) t = Math.round(amt / r.base * 100) + '%';
+    return `<span class="dc"><b>\u2212${money(amt)}</b><small>${t}</small></span>`;
+  };
+  const dcell = disc ? (r.promo ? pick(r.promo, pr) : '') + (r.ext ? pick(r.ext, ex, r.extLabel) : '') : '\u2014';
+  const tot = (l, v, cls = '') => `<div class="inv-tr ${cls}"><span>${l}</span><b>${v}</b></div>`;
+  return `<article class="inv inv-mart" id="invoice" aria-label="Invoice ${invNo(r)}">
+    <header class="im-h"><b class="im-name">${esc(c.name || 'Riverside Sports Club')}</b>
+      <span>${esc((inBr && inBr.address) || (inBr && inBr.name) || c.city || '')}</span><span>${L('Tel', '\u1791\u17bc\u179a\u179f\u17d0\u1796\u17d2\u1791')}: ${esc((inBr && inBr.phone) || c.phone || '')}</span></header>
+    <div class="im-title"><b>${L('INVOICE', '\u179c\u17b7\u1780\u17d2\u1780\u1799\u1794\u178f\u17d2\u179a')}</b></div>
+    <dl class="im-meta">
+      <div class="im-col">
+        <div><dt>${L('Invoice No.', '\u179b\u17c1\u1781\u179c\u17b7\u1780\u17d2\u1780\u1799\u1794\u178f\u17d2\u179a')}</dt><dd>${invNo(r)}</dd></div>
+        <div><dt>${L('Cashier', '\u17a2\u17d2\u1793\u1780\u1782\u17b7\u178f\u179b\u17bb\u1799')}</dt><dd>${esc(r.by)}</dd></div>
+        <div><dt>${L('Date', '\u1780\u17b6\u179b\u1794\u179a\u17b7\u1785\u17d2\u1786\u17c1\u1791')}</dt><dd>${show(r.date)} \u00b7 ${showT(r.at)}</dd></div>
+      </div>
+      <div class="im-col">
+        <div><dt>${L('Customer', '\u17a2\u178f\u17b7\u1790\u17b7\u1787\u1793')}</dt><dd>${esc(m ? m.name : r.memberId)}</dd></div>
+        <div><dt>${L('Phone', '\u1791\u17bc\u179a\u179f\u17d0\u1796\u17d2\u1791')}</dt><dd>${phone ? esc(phone) : '\u2014'}</dd></div>
+        <div><dt>${L('Payment', '\u1780\u17b6\u179a\u1791\u17bc\u1791\u17b6\u178f\u17cb')}</dt><dd>${esc(r.method)}</dd></div>
+      </div>
+    </dl>
+    <table class="inv-t"><thead><tr><th>${L('Description', '\u1794\u179a\u17b7\u1799\u17b6\u1799')}</th><th class="r">${L('Qty', '\u1785\u17c6\u1793\u17bd\u1793')}</th><th class="r">${L('Price', '\u178f\u1798\u17d2\u179b\u17c3')}</th><th class="r">${L('Discount', '\u1794\u1789\u17d2\u1785\u17bb\u17c7\u178f\u1798\u17d2\u179b\u17c3')}</th><th class="r">${L('Amount', '\u1791\u17b9\u1780\u1794\u17d2\u179a\u17b6\u1780\u17cb')}</th></tr></thead><tbody>
+      ${row(esc(r.tier) + ' membership \u00b7 ' + esc(r.term), 1, money(r.base), dcell, money(r.base - disc))}
+      ${n ? row('Club Access Card', n, money(S.settings.cardFee), '\u2014', money(r.cardFee)) : ''}
+    </tbody></table>
+    <div class="im-tot">
+      ${disc ? tot(L('Subtotal', '\u179f\u179a\u17bb\u1794\u179a\u1784'), money(sub)) + tot(L('Discount', '\u1794\u1789\u17d2\u1785\u17bb\u17c7\u178f\u1798\u17d2\u179b\u17c3'), '\u2212' + money(disc), 'neg') : ''}
+      ${tot(L('Total (USD)', '\u179f\u179a\u17bb\u1794\u178a\u17bb\u179b\u17d2\u179b\u17b6\u179a'), money(r.total), 'big')}
+      ${tot(L('Total (KHR)', '\u179f\u179a\u17bb\u1794\u1787\u17b6\u179a\u17c0\u179b'), khr(riel(r.total)), 'khr')}
+    </div>
+    <p class="im-fx">${L('Exchange rate', '\u17a2\u178f\u17d2\u179a\u17b6\u1794\u17d2\u178f\u17bc\u179a\u1794\u17d2\u179a\u17b6\u1780\u17cb')}: 1 USD = ${fx.toLocaleString('en-US')} ${L('KHR', '\u179a\u17c0\u179b')}</p>
+    <footer class="im-f"><b class="im-ty">${L('Thank you!', '\u179f\u17bc\u1798\u17a2\u179a\u1782\u17bb\u178e')}</b>${barcode128(invNo(r))}<span class="im-pw">${L('Powered by', '\u178a\u17c6\u178e\u17be\u179a\u1780\u17b6\u179a\u178a\u17c4\u1799')} <b>KOSIGN</b></span></footer></article>`;
 }
 function printArea(id) {
   const el = document.getElementById(id); if (!el) return;
   el.classList.add('print-on'); document.body.classList.add('printing');
   const done = () => { el.classList.remove('print-on'); document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done); window.print();
+}
+/* Print a copy of the invoice that lives directly under <body>, so the dialog's clipping, transform and dark theme cannot affect the paper copy */
+function printInvoice() {
+  const el = document.getElementById('invoice'); if (!el) return;
+  const root = document.createElement('div'); root.id = 'printRoot';
+  const copy = el.cloneNode(true); copy.removeAttribute('id'); root.appendChild(copy);
+  document.body.appendChild(root); document.body.classList.add('printing-inv');
+  const done = () => { root.remove(); document.body.classList.remove('printing-inv'); window.removeEventListener('afterprint', done); };
   window.addEventListener('afterprint', done); window.print();
 }
 function successView() {
@@ -627,7 +732,7 @@ function tabCard() {
 }
 
 /* ---------- dashboard ---------- */
-const KPI_STYLE = [[/inside|check-in/i, 'login', 'teal'], [/income|receipt|collected|discount/i, 'receipt', 'green'], [/freeze/i, 'snow', 'blue'], [/promo/i, 'tag', 'amber'], [/session|booked/i, 'cal', 'indigo'], [/expir|no-show/i, 'alert', 'rose']];
+const KPI_STYLE = [[/discounts given/i, 'tag', 'amber'], [/cash (to hand|collected)/i, 'cash', 'green'], [/inside|check-in/i, 'login', 'teal'], [/income|receipt|collected|discount/i, 'receipt', 'green'], [/freeze/i, 'snow', 'blue'], [/promo/i, 'tag', 'amber'], [/session|booked/i, 'cal', 'indigo'], [/expir|no-show/i, 'alert', 'rose']];
 const kpiIcon = l => { const k = KPI_STYLE.find(x => x[0].test(l)); return k ? [k[1], k[2]] : ['users', 'indigo']; };
 const kpi = (l, v, sub) => { const [ic, tone] = kpiIcon(l); return `<div class="card pad kpi"><div class="kpi-top"><div class="l">${l}</div><span class="kicon ${tone}">${ico(ic)}</span></div><div class="v">${v}</div><div class="muted sm">${sub || ''}</div></div>`; };
 const monthKey = back => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -648,16 +753,54 @@ function stackedChart(title, sub, B, series, fmt) {
   const many = B.bk.length > 16, xs = B.bk.map((x, i) => `<span>${many && i % 2 ? '' : esc(x.label)}</span>`).join('');
   return `<section class="ir-c"><div class="ir-ch"><div><h3>${title}</h3><small>${sub}</small></div><div class="ir-lg">${series.map(se => `<span><i style="background:${se.color}"></i>${se.name}</span>`).join('')}</div></div><div class="ir-cb"><div class="ir-plot" role="img" aria-label="${esc(title)}">${grid}${cols}</div><div class="ir-xs">${xs}</div></div></section>`;
 }
+const DN_COL = ['#94A3B8', 'var(--accent)', '#7C3AED', '#0F766E', '#C2410C', '#DC2626'];
+/* Donut chart of [name, value] rows: centre total, legend with counts and shares */
+function donut(rows, unit) {
+  const tot = rows.reduce((q, r) => q + r[1], 0), R_ = 44, C = 2 * Math.PI * R_, gap = rows.filter(r => r[1] > 0).length > 1 ? 2.5 : 0;
+  let cum = 0;
+  const segs = rows.map((r, i) => { const frac = tot ? r[1] / tot : 0, len = Math.max(0, frac * C - gap), off = cum; cum += frac * C; return r[1] ? `<circle class="dn-seg" cx="60" cy="60" r="${R_}" fill="none" stroke="${DN_COL[i % DN_COL.length]}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off - gap / 2).toFixed(2)}" style="--dn-c:${C.toFixed(2)};animation-delay:${i * 120}ms"><title>${esc(r[0])}: ${r[1]} (${Math.round(r[1] / tot * 100)}%)</title></circle>` : ''; }).join('');
+  const legend = rows.map((r, i) => `<li><i style="background:${DN_COL[i % DN_COL.length]}"></i><span>${esc(r[0])}</span><b>${r[1]}</b><em>${tot ? Math.round(r[1] / tot * 100) : 0}%</em></li>`).join('');
+  return `<div class="dn"><div class="dn-ch"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(unit)} by plan"><circle cx="60" cy="60" r="${R_}" fill="none" class="dn-bg" stroke-width="14"/><g transform="rotate(-90 60 60)">${segs}</g></svg><div class="dn-c"><b>${tot}</b><span>Total ${esc(unit)}</span></div></div><ul class="dn-lg">${legend}</ul></div>`;
+}
 function dashCharts(withIncome) {
   const [a, b] = periodRange(), B = dashBuckets(a, b), sub = show(a) + (a !== b ? ' \u2013 ' + show(b) : '') + ' \u00b7 ' + (B.weekly ? 'per week' : 'per day');
   const inc = x => incomeStats(x.x, x.y), vis = (x, t) => VIS().filter(v => v.type === t && inPer(visitDay(v), x.x, x.y)).length;
   const c1 = stackedChart(withIncome ? 'Income' : 'Receipts collected', sub, B, [{ name: 'Cash', color: 'var(--accent)', get: x => inc(x).cash }, { name: 'KHQR', color: '#0F766E', get: x => inc(x).khqr }, { name: 'Card', color: '#7C3AED', get: x => inc(x).card }, { name: 'Bank Transfer', color: '#C2410C', get: x => inc(x).bank }], v => money(v));
   const c2 = stackedChart('Check-ins', sub, B, [{ name: 'Admitted', color: 'var(--accent)', get: x => vis(x, 'IN') }, { name: 'Denied', color: '#DC2626', get: x => vis(x, 'DENIED') }], v => String(Math.round(v)));
   const all = MEMS(), mains = all.filter(m => !m.parentId), mxp = Math.max(1, ...S.tiers.map(t => all.filter(m => main(m).tier === t.name).length));
-  const plan = `<section class="ir-c"><div class="ir-ch"><div><h3>Members by plan</h3><small>${all.length} members</small></div></div><div class="ir-cb"><div class="ir-st">${S.tiers.map((t, i) => { const v = all.filter(m => main(m).tier === t.name).length; return `<div class="r"><div class="t"><span>${esc(t.name)}</span><b>${v} \u00b7 ${Math.round(v / Math.max(1, all.length) * 100)}%</b></div><div class="ir-trk"><i style="width:${v / mxp * 100}%;background:${['#94A3B8', 'var(--accent)', '#7C3AED'][i % 3]}"></i></div></div>`; }).join('')}</div></div></section>`;
+  const plan = `<section class="ir-c"><div class="ir-ch"><div><h3>Members by plan</h3><small>${all.length} members</small></div></div><div class="ir-cb">${donut(S.tiers.map(t => [t.name, all.filter(m => main(m).tier === t.name).length]), 'members')}</div></section>`;
   const due = [0, 1, 2, 3, 4, 5].map(i => mains.filter(m => m.expiry.slice(0, 7) === mkey(i)).length);
   const ren = `<section class="ir-c"><div class="ir-ch"><div><h3>Renewals due</h3><small>Primary memberships expiring in the next 6 months</small></div></div><div class="ir-cb">${bars(due, [0, 1, 2, 3, 4, 5].map(mshort), 0, v => String(v))}</div></section>`;
-  return `<div class="ir-g2 even">${c1}${c2}</div><div class="ir-g2 even">${plan}${ren}</div>`;
+  return `<div class="ir-g73">${c1}${plan}</div><div class="ir-g2 even">${c2}${ren}</div>`;
+}
+/* ---------- coach dashboard: KPI cards, charts and tables for the coach's own classes ---------- */
+function coachDash() {
+  const me = RBAC.ROLES.coach.user, mySes = S.sessions.filter(x => x.coach === me && !x.cancelled && sInScope(x));
+  const today = mySes.filter(x => x.date === TODAY).sort((x, y) => x.time.localeCompare(y.time));
+  const nowT = new Date().toTimeString().slice(0, 5), next = today.find(x => x.time >= nowT);
+  const booked = today.reduce((n, x) => n + x.booked.length, 0), seats = today.reduce((n, x) => n + x.cap, 0);
+  const from = addDays(TODAY, -27), past = mySes.filter(x => x.date >= from && x.date <= TODAY);
+  const cnt = (list, v) => list.reduce((n, x) => n + Object.entries(x.att || {}).filter(([id, a]) => a === v && x.booked.includes(id)).length, 0);
+  const pres = cnt(past, 'present'), nos = cnt(past, 'noshow'), rate = pres + nos ? Math.round(pres / (pres + nos) * 100) : null;
+  const kpis = '<div class="grid g4">' + kpi('My sessions', today.length, next ? 'next at ' + next.time + ' \u00b7 ' + esc(next.title) : today.length ? 'all done for today' : 'nothing scheduled today') +
+    kpi('Booked members', booked, seats ? Math.round(booked / seats * 100) + '% of ' + seats + ' spots today' : 'across my sessions') +
+    kpi('Attendance rate', rate === null ? '\u2014' : rate + '%', 'last 4 weeks \u00b7 ' + pres + ' present') +
+    kpi('No-shows', nos, 'last 4 weeks') + '</div>';
+  /* chart 1: this week, per day */
+  const wk = mondayOf(TODAY), B = { weekly: false, from: wk, bk: [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(wk, i); return { x: d, y: d, label: dayName(d) + ' ' + (+d.slice(8)), tip: show(d) }; }) };
+  const dayS = x => mySes.filter(q => q.date === x.x), pc = (x, v) => cnt(dayS(x), v);
+  const c1 = stackedChart('My classes this week', show(wk) + ' \u2013 ' + show(addDays(wk, 6)) + ' \u00b7 booked members per day', B, [
+    { name: 'Present', color: 'var(--accent)', get: x => pc(x, 'present') }, { name: 'No-show', color: '#DC2626', get: x => pc(x, 'noshow') },
+    { name: 'Not marked yet', color: '#94A3B8', get: x => dayS(x).reduce((n, q) => n + q.booked.length, 0) - pc(x, 'present') - pc(x, 'noshow') }], v => String(Math.round(v)));
+  /* chart 2: the members I coach, by plan */
+  const ids = new Set(); mySes.filter(x => x.date >= from).forEach(x => x.booked.forEach(i => ids.add(i)));
+  const ppl = [...ids].map(member).filter(Boolean);
+  const mix = '<section class="ir-c"><div class="ir-ch"><div><h3>Members I coach</h3><small>' + ppl.length + ' members \u00b7 last 4 weeks</small></div></div><div class="ir-cb">' + donut(S.tiers.map(t => [t.name, ppl.filter(m => main(m).tier === t.name).length]), 'members') + '</div></section>';
+  /* tables */
+  const sched = mySes.filter(x => x.date >= TODAY && x.date <= addDays(TODAY, 7)).sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time));
+  const srow = x => '<tr><td class="nowrap"><div class="b">' + (x.date === TODAY ? 'Today' : show(x.date)) + '</div><div class="muted sm cs-mono">' + x.time + '\u2013' + sEnd(x) + '</div></td><td><div class="b">' + esc(x.title) + '</div><div class="muted sm">' + esc(x.type) + '</div></td><td>' + esc(x.loc) + '</td><td>' + capCell(x) + '</td><td>' + sPill(x) + '</td><td class="cs-ta"><button class="btn small" data-act="roster" data-id="' + x.id + '">Open roster</button></td></tr>';
+  const t1 = '<section class="card cd-tc"><div class="pad"><h3>My schedule <span class="chip">' + sched.length + '</span></h3><p class="muted sm">Today and the next 7 days</p></div><div class="table-wrap"><table class="cs-table"><thead><tr><th>Date &amp; time</th><th>Class</th><th>Room</th><th>Capacity</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>' + (sched.slice(0, 8).map(srow).join('') || '<tr><td colspan="6" class="empty">No classes scheduled.</td></tr>') + '</tbody></table></div>' + (sched.length > 8 ? '<div class="cd-more"><button type="button" class="btn small" data-act="tab" data-id="bookings">View all ' + sched.length + ' in Classes</button></div>' : '') + '</section>';
+  return kpis + '<div class="ir-g73" style="margin-top:16px">' + c1 + mix + '</div><div style="margin-top:16px">' + t1 + '</div>';
 }
 function tabDashboard() {
   const pend = FRZ().filter(f => f.status === 'PENDING'), soon = MEMS().filter(m => !m.parentId && status(m) === 'ACTIVE' && m.expiry <= addDays(TODAY, 7));
@@ -673,9 +816,7 @@ function tabDashboard() {
     return periodBar() + head('Front desk shift', `<button type="button" class="hero-btn" data-act="obNew">${ico('userplus')}Onboard a member</button>`) + `<div class="grid g4">${kpi('Receipts', t.length, money(t.reduce((n, r) => n + r.total, 0)) + ' collected \u00b7 ' + periodLabel().toLowerCase())}${kpi('Check-ins', inN, periodLabel().toLowerCase())}${kpi('Live promos', S.promos.filter(p => p.active && p.start <= TODAY && p.end >= TODAY).length, 'applied at checkout')}${kpi('Expiring ≤ 7 days', soon.length, 'renewal chances')}</div>
     <div style="margin-top:16px">${dashCharts(false)}</div>`;
   }
-  const mine = S.sessions.filter(s => s.coach === RBAC.ROLES.coach.user && s.date === TODAY && !s.cancelled && sInScope(s));
-  return head('Coach overview') + `<div class="grid g4">${kpi('My sessions', mine.length, 'today')}${kpi('Booked members', mine.reduce((n, s) => n + s.booked.length, 0), 'across my sessions')}${kpi('Inside now', inside().length, 'live from card gate')}${kpi('No-shows', mine.reduce((n, s) => n + Object.values(s.att).filter(v => v === 'noshow').length, 0), 'so far today')}</div>
-    <div class="card pad" style="margin-top:16px"><h3>My day</h3><div class="list" style="margin-top:6px">${mine.map(s => `<div><span><b>${s.time} · ${esc(s.title)}</b><br><span class="muted sm">${esc(s.loc)} · ${s.booked.length}/${s.cap} booked</span></span><button class="btn small" data-act="roster" data-id="${s.id}">Open roster</button></div>`).join('')}</div></div>`;
+  return head('Coach overview') + coachDash();
 }
 
 /* ---------- members ---------- */
@@ -718,20 +859,49 @@ function zipStore(files) {
 }
 const xlsxCol = i => String.fromCharCode(65 + i);
 const xmlT = v => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/* native Excel charts (stacked column or doughnut) for sheets that list them; "at" is [from column, from row, to column, to row] */
+function xlsxCharts(sheets) {
+  const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>', R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const A = 'http://schemas.openxmlformats.org/drawingml/2006/main', CH = 'http://schemas.openxmlformats.org/drawingml/2006/chart', XDR = 'http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing', CT = 'application/vnd.openxmlformats-officedocument.';
+  const files = [], types = [], override = (part, type) => types.push('<Override PartName="/' + part + '" ContentType="' + CT + type + '+xml"/>');
+  const rels = list => H + '<Relationships xmlns="' + REL + '">' + list.map(([type, target], i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + R + '/' + type + '" Target="' + target + '"/>').join('') + '</Relationships>';
+  const solid = c => '<c:spPr><a:solidFill><a:srgbClr val="' + c + '"/></a:solidFill></c:spPr>';
+  const pts = (vals, f) => '<c:ptCount val="' + vals.length + '"/>' + vals.map((v, i) => '<c:pt idx="' + i + '"><c:v>' + f(v) + '</c:v></c:pt>').join('');
+  const series = (ch, se, i) => '<c:ser><c:idx val="' + i + '"/><c:order val="' + i + '"/><c:tx><c:v>' + xmlT(se.name) + '</c:v></c:tx>' + (se.color ? solid(se.color) : '') +
+    (ch.type === 'bar' ? '<c:invertIfNegative val="0"/>' : (se.colors || []).map((c, j) => '<c:dPt><c:idx val="' + j + '"/><c:bubble3D val="0"/>' + solid(c) + '</c:dPt>').join('')) +
+    '<c:cat><c:strRef><c:f>' + xmlT(ch.cats.ref) + '</c:f><c:strCache>' + pts(ch.cats.vals, xmlT) + '</c:strCache></c:strRef></c:cat><c:val><c:numRef><c:f>' + xmlT(se.ref) + '</c:f><c:numCache><c:formatCode>General</c:formatCode>' + pts(se.vals, Number) + '</c:numCache></c:numRef></c:val></c:ser>';
+  const axis = (tag, id, cross, pos, extra) => '<c:' + tag + '><c:axId val="' + id + '"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="' + pos + '"/>' + extra + '<c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr><c:crossAx val="' + cross + '"/></c:' + tag + '>';
+  const chartXml = ch => H + '<c:chartSpace xmlns:c="' + CH + '" xmlns:a="' + A + '" xmlns:r="' + R + '"><c:roundedCorners val="0"/><c:chart><c:title><c:tx><c:rich><a:bodyPr/><a:p><a:pPr><a:defRPr sz="1200" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1200" b="1"/><a:t>' + xmlT(ch.title) + '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>' +
+    (ch.type === 'bar' ? '<c:barChart><c:barDir val="col"/><c:grouping val="stacked"/><c:varyColors val="0"/>' + ch.series.map((se, i) => series(ch, se, i)).join('') + '<c:gapWidth val="60"/><c:overlap val="100"/><c:axId val="1"/><c:axId val="2"/></c:barChart>' + axis('catAx', 1, 2, 'b', '') + axis('valAx', 2, 1, 'l', '<c:numFmt formatCode="\\$#,##0" sourceLinked="0"/>')
+      : '<c:doughnutChart><c:varyColors val="1"/>' + ch.series.map((se, i) => series(ch, se, i)).join('') + '<c:firstSliceAng val="0"/><c:holeSize val="65"/></c:doughnutChart>') +
+    '</c:plotArea><c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/></c:chart><c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln><a:noFill/></a:ln></c:spPr></c:chartSpace>';
+  const anchor = (ch, i) => '<xdr:twoCellAnchor><xdr:from><xdr:col>' + ch.at[0] + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + ch.at[1] + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>' + ch.at[2] + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + ch.at[3] + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to><xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (i + 2) + '" name="Chart ' + (i + 1) + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="' + CH + '"><c:chart xmlns:c="' + CH + '" r:id="rId' + (i + 1) + '"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>';
+  let n = 0, d = 0;
+  sheets.forEach((sh, si) => {
+    if (!sh.charts) return; d++;
+    const targets = sh.charts.map(ch => { n++; files.push(['xl/charts/chart' + n + '.xml', chartXml(ch)]); override('xl/charts/chart' + n + '.xml', 'drawingml.chart'); return ['chart', '../charts/chart' + n + '.xml']; });
+    files.push(['xl/worksheets/_rels/sheet' + (si + 1) + '.xml.rels', rels([['drawing', '../drawings/drawing' + d + '.xml']])],
+      ['xl/drawings/drawing' + d + '.xml', H + '<xdr:wsDr xmlns:xdr="' + XDR + '" xmlns:a="' + A + '" xmlns:r="' + R + '">' + sh.charts.map(anchor).join('') + '</xdr:wsDr>'],
+      ['xl/drawings/_rels/drawing' + d + '.xml.rels', rels(targets)]);
+    override('xl/drawings/drawing' + d + '.xml', 'drawing');
+  });
+  return { files, types: types.join('') };
+}
 function xlsxBook(sheets) {
   const sheetXml = sh => {
-    const w = sh.rows[0].map((_, c) => Math.min(48, Math.max(10, ...sh.rows.map(r => String(r[c] == null ? '' : r[c]).length + 2))));
-    const rows = sh.rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, ci) => { const ref = xlsxCol(ci) + (ri + 1), st = ri === 0 && !sh.plain ? ' s="1"' : ''; return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + xmlT(v) + '</t></is></c>'; }).join('') + '</row>').join('');
-    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0">' + (sh.plain ? '' : '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>') + '</sheetView></sheetViews><cols>' + w.map((x, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + x + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData></worksheet>';
+    const w = sh.widths || sh.rows[0].map((_, c) => Math.min(48, Math.max(10, ...sh.rows.map(r => String(r[c] == null ? '' : r[c]).length + 2))));
+    const rows = sh.rows.map((r, ri) => '<row r="' + (ri + 1) + '">' + r.map((v, ci) => { const ref = xlsxCol(ci) + (ri + 1); let st = ri === 0 && !sh.plain ? ' s="1"' : ''; if (v && typeof v === 'object') { st = ' s="' + v.s + '"'; v = v.v; } return typeof v === 'number' ? '<c r="' + ref + '"' + st + '><v>' + v + '</v></c>' : '<c r="' + ref + '"' + st + ' t="inlineStr"><is><t xml:space="preserve">' + xmlT(v) + '</t></is></c>'; }).join('') + '</row>').join('');
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' + (sh.charts ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' : '') + '<sheetViews><sheetView workbookViewId="0"' + (sh.grid === false ? ' showGridLines="0"' : '') + '>' + (sh.plain ? '' : '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>') + '</sheetView></sheetViews><cols>' + w.map((x, i) => '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + x + '" customWidth="1"/>').join('') + '</cols><sheetData>' + rows + '</sheetData>' + (sh.merges ? '<mergeCells count="' + sh.merges.length + '">' + sh.merges.map(m => '<mergeCell ref="' + m + '"/>').join('') + '</mergeCells>' : '') + (sh.charts ? '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/><drawing r:id="rId1"/>' : '') + '</worksheet>';
   };
   const H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  const parts = xlsxCharts(sheets);
   return zipStore([
-    ['[Content_Types].xml', H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + '</Types>'],
+    ['[Content_Types].xml', H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' + sheets.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('') + parts.types + '</Types>'],
     ['_rels/.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
     ['xl/workbook.xml', H + '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>' + sheets.map((sh, i) => '<sheet name="' + xmlT(sh.name) + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('') + '</sheets></workbook>'],
     ['xl/_rels/workbook.xml.rels', H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + sheets.map((_, i) => '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('') + '<Relationship Id="rId' + (sheets.length + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-    ['xl/styles.xml', H + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF005EB8"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>'],
-  ].concat(sheets.map((sh, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', sheetXml(sh)])));
+    ['xl/styles.xml', H + '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="\\$#,##0.00"/></numFmts><fonts count="7"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF71717A"/><name val="Calibri"/></font><font><b/><sz val="18"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF005EB8"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF4F4F5"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left/><right/><top/><bottom style="thin"><color rgb="FFE4E4E7"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="13"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" indent="1"/></xf><xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" indent="1"/></xf><xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" indent="1"/></xf><xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="6" fillId="3" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/><xf numFmtId="164" fontId="4" fillId="3" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" indent="1"/></xf><xf numFmtId="9" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1"/></cellXfs></styleSheet>'],
+  ].concat(sheets.map((sh, i) => ['xl/worksheets/sheet' + (i + 1) + '.xml', sheetXml(sh)]), parts.files));
 }
 function downloadBlob(blob, name) { const a = document.createElement('a'), u = URL.createObjectURL(blob); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 2000); }
 const MEM_XCOLS = ['Member ID', 'Full name', 'Phone', 'Email', 'Telegram', 'ID number', 'Date of birth', 'Plan', 'Billing term', 'Role', 'Main member ID', 'Relationship', 'Card ID', 'Joined', 'Expiry date', 'Status'];
@@ -841,16 +1011,22 @@ const memSel = () => { ui.msel = ui.msel || {}; return ui.msel; };
 const memSelN = () => { const sel = memSel(); return S.members.filter(m => sel[m.id]).length; };
 function memHead() {
   const so = ui.msort || { k: 'new', dir: -1 }, pg = pgSlice('members', memList()).list, sel = memSel(), n = pg.filter(m => sel[m.id]).length;
-  return `<tr><th class="mt-cb"><input type="checkbox" aria-label="Select all on this page" data-act="memSelAll" ${pg.length && n === pg.length ? 'checked' : ''} ${pg.length ? '' : 'disabled'} data-ind="${n > 0 && n < pg.length ? 1 : 0}"></th>${MCOLS.map(([k, l, c]) => `<th class="${c || ''}"><button type="button" class="al-sort" data-act="msort" data-id="${k}">${l}<span>${so.k === k ? (so.dir > 0 ? '\u2191' : '\u2193') : '\u2195'}</span></button></th>`).join('')}<th class="right"><span class="sr-only">Actions</span></th></tr>`;
+  return `<tr><th class="mt-cb" data-act="memSelAll"><input type="checkbox" aria-label="Select all on this page" data-act="memSelAll" ${pg.length && n === pg.length ? 'checked' : ''} ${pg.length ? '' : 'disabled'} data-ind="${n > 0 && n < pg.length ? 1 : 0}"></th>${MCOLS.map(([k, l, c]) => `<th class="${c || ''}"><button type="button" class="al-sort" data-act="msort" data-id="${k}">${l}<span>${so.k === k ? (so.dir > 0 ? '\u2191' : '\u2193') : '\u2195'}</span></button></th>`).join('')}<th class="right"><span class="sr-only">Actions</span></th></tr>`;
 }
-const memTable = () => `<div class="table-wrap"><table class="mt ${can('member.delete') ? '' : 'nosel'}"><thead id="mhead">${memHead()}</thead><tbody id="mrows">${memberRows()}</tbody></table></div><div id="mfoot">${pgFoot('members')}</div>`;
-const memBulk = () => { const n = memSelN(); return n ? gate('member.delete', `<button type="button" class="btn small danger-o" data-act="memDelSelAsk">${ico('trash')}Delete (${n})</button>`) : ''; };
-function memSync() { document.querySelectorAll('#mhead input[data-ind]').forEach(i => { i.indeterminate = i.dataset.ind === '1'; }); }
+function memSelBar() {
+  const n = memSelN(); if (!n || !can('member.delete')) return '';
+  const pg = pgSlice('members', memList()).list, sel = memSel(), nPg = pg.filter(m => sel[m.id]).length;
+  const cb = `<input type="checkbox" aria-label="Select all on this page" data-act="memSelAll" ${pg.length && nPg === pg.length ? 'checked' : ''} data-ind="${nPg > 0 && nPg < pg.length ? 1 : 0}">`;
+  return `<div class="cs-hsel" role="status"><label class="cs-hsel-cb">${cb}</label><b>${n} selected</b><span class="cs-hsel-r">${gate('member.delete', `<button type="button" class="btn small cs-b-cancel" data-act="memDelSelAsk">${ico('trash')}Delete members (${n})</button>`)}</span></div>`;
+}
+const memTable = () => `<div class="cs-tw">${memSelBar()}<div class="table-wrap"><table class="mt ${can('member.delete') ? '' : 'nosel'}"><thead id="mhead">${memHead()}</thead><tbody id="mrows">${memberRows()}</tbody></table></div></div><div id="mfoot">${pgFoot('members')}</div>`;
+const memBulk = () => { const n = 0; return n ? gate('member.delete', `<button type="button" class="btn small danger-o" data-act="memDelSelAsk">${ico('trash')}Delete (${n})</button>`) : ''; };
+function memSync() { document.querySelectorAll('#mhead input[data-ind], #mtable .cs-hsel input[data-ind]').forEach(i => { i.indeterminate = i.dataset.ind === '1'; }); }
 function memRefresh() { const t = $('#mtable'); if (t) t.innerHTML = memTable(); const b = $('#mbulk'); if (b) b.innerHTML = memBulk(); memSync(); }
 function memberRows() {
   const sel = memSel(), mp = lastPayMap();
   return pgSlice('members', memList()).list.map(m => { const e = main(m);
-    return `<tr class="click ${sel[m.id] ? 'sel' : ''}" data-act="${can('member.delete') ? 'memManage' : 'memProfile'}" data-id="${m.id}"><td class="mt-cb"><input type="checkbox" aria-label="Select ${esc(m.name)}" data-act="memSel" data-id="${m.id}" ${sel[m.id] ? 'checked' : ''}></td><td><div class="who">${avatar(m)}<div><div class="b">${esc(m.name)}</div><div class="muted sm">${m.id}</div></div></div></td><td class="hide-sm">${memContact(m) ? esc(memContact(m)) : '<span class="muted">\u2014</span>'}<div class="muted sm">${m.idNo ? 'ID ' + esc(m.idNo) : 'No ID on file'}</div></td><td>${esc(m.phone || '\u2014')}</td><td class="hide-sm"><span class="mono">${esc(m.card || '\u2014')}</span><div class="muted sm">${esc(branchName(memBranch(m)))}</div></td><td>${esc(e.tier)}<div class="muted sm">${e.term}</div></td><td class="hide-sm">${famText(m)}</td><td class="hide-sm">${payText(payOf(m, mp))}</td>
+    return `<tr class="click ${sel[m.id] ? 'sel' : ''}" data-act="${can('member.delete') ? 'memManage' : 'memProfile'}" data-id="${m.id}"><td class="mt-cb" data-act="memSel" data-id="${m.id}"><input type="checkbox" aria-label="Select ${esc(m.name)}" data-act="memSel" data-id="${m.id}" ${sel[m.id] ? 'checked' : ''}></td><td><div class="who">${avatar(m)}<div><div class="b">${esc(m.name)}</div><div class="muted sm">${m.id}</div></div></div></td><td class="hide-sm">${memContact(m) ? esc(memContact(m)) : '<span class="muted">\u2014</span>'}<div class="muted sm">${m.idNo ? 'ID ' + esc(m.idNo) : 'No ID on file'}</div></td><td>${esc(m.phone || '\u2014')}</td><td class="hide-sm"><span class="mono">${esc(m.card || '\u2014')}</span><div class="muted sm">${esc(branchName(memBranch(m)))}</div></td><td>${esc(e.tier)}<div class="muted sm">${e.term}</div></td><td class="hide-sm">${famText(m)}</td><td class="hide-sm">${payText(payOf(m, mp))}</td>
     <td class="hide-sm">${m.joined ? show(m.joined) : '<span class="muted">\u2014</span>'}</td><td class="hide-sm">${show(e.expiry)}<div class="muted sm">${leftText(m)}</div></td><td>${badge(status(m))}</td>
     <td class="right"><span class="row-actions" style="justify-content:flex-end">${can('member.delete') ? gate('member.edit', `<button class="btn small" data-act="memManage" data-id="${m.id}">${ico('sliders')}Manage</button>`) + gate('member.delete', ia('memDelAsk', m.id, 'trash', 'Delete ' + m.name, 'dng')) : ia('memProfile', m.id, 'eye', 'View profile \u00b7 ' + m.name)}</span></td></tr>`; }).join('') || '<tr><td colspan="12" class="empty">No members match.</td></tr>';
 }
@@ -918,11 +1094,13 @@ const classBase = () => { const q = (ui.cq || '').trim().toLowerCase();
 const chipBar = () => { const base = classBase(), cur = ui.cchip || 'all';
   return `<div class="cs-chips" role="group" aria-label="Filter by status">${CCHIPS.map(([k, l]) => { const n = base.filter(s => chipOf(s)[k]).length;
     return `<button type="button" class="cs-chip ${cur === k ? 'on' : ''}" aria-pressed="${cur === k}" data-act="cchip" data-id="${k}">${l}<b>${n}</b></button>`; }).join('')}</div>`; };
+const planTags = s => { const all = S.tiers.filter(t => tierAt(t, roomBranch(s.loc))).map(t => t.name), p = (s.plans || []).filter(n => all.includes(n)); if (!p.length || p.length >= all.length) return '<div class="cs-pl"><span class="cs-pt all">All plans</span></div>'; return '<div class="cs-pl">' + p.map(n => '<span class="cs-pt">' + esc(n) + '</span>').join('') + '</div>'; };
+const csRange = s => { const ser = seriesOf(s), a = ser[0].date, b = ser[ser.length - 1].date; return show(a) + ' \u2013 ' + show(b) + ' <small class="muted">\u00b7 ' + ser.length + (ser.length === 1 ? ' day' : ' days') + '</small>'; };
 function classCardsHtml(list) {
   if (!list.length) return '<div class="cs-empty">No sessions match this week and filter.</div>';
   return `<div class="cs-cards">${list.map(s => { const n = s.booked.length, full = n >= s.cap, pct = Math.min(100, Math.round(n / s.cap * 100));
-    return `<article class="cs-card ${s.cancelled ? 'cs-off' : ''}"><header><div><b>${esc(s.title)}</b><div class="muted sm">${esc(s.type)} \u00b7 ${esc(s.loc)}</div></div>${sPill(s)}</header>
-      <div class="cs-when">${ico('cal')}<span>${show(s.date)}</span>${ico('clock')}<span class="cs-mono">${s.time}\u2013${sEnd(s)}</span></div>
+    return `<article class="cs-card ${s.cancelled ? 'cs-off' : ''}"><header><div><b>${esc(s.title)}</b><div class="muted sm">${esc(s.type)} \u00b7 ${esc(s.loc)}</div>${planTags(s)}</div>${sPill(s)}</header>
+      <div class="cs-when">${ico('cal')}<span>${csRange(s)}</span></div><div class="cs-when">${ico('clock')}<span class="cs-mono">${s.time}\u2013${sEnd(s)}</span></div>
       <div class="cs-cap"><span class="${full ? 'cs-fullt' : ''}">${full ? 'FULL \u2022 ' : ''}${n}/${s.cap} booked</span><div class="bar ${full ? 'full' : ''}" role="progressbar" aria-valuenow="${n}" aria-valuemax="${s.cap}" aria-label="Capacity"><i style="width:${pct}%"></i></div></div>
       ${s.cancelled && s.cancelReason ? `<div class="muted sm">${esc(s.cancelReason)}</div>` : ''}${s.subFor ? `<div class="cs-sub">Substitute for ${esc(s.subFor)}</div>` : ''}
       <footer>${classActs(s)}</footer></article>`; }).join('')}</div>`;
@@ -955,14 +1133,15 @@ function pagerHtml(o) {
       ${o.menu ? `<div class="pg-pop" role="menu">${[5, 10, 20].map(n => `<button type="button" class="pg-pmi" role="menuitem" data-act="${o.pr}" data-id="${n}" data-k="${o.key || ''}"><span style="flex:1">${n}</span>${o.per === n ? pgSvg(PGI.check, 14) : ''}</button>`).join('')}</div>` : ''}</div></div>
       <span>Page ${o.page} of ${o.count}</span><div class="pg-grp" style="gap:4px">${[['first', 'First page', o.page <= 1], ['prev', 'Previous page', o.page <= 1], ['next', 'Next page', o.page >= o.count], ['last', 'Last page', o.page >= o.count]].map(btn).join('')}</div></div></div>`;
 }
-function pgState(k) { ui.pgs = ui.pgs || {}; return ui.pgs[k] || (ui.pgs[k] = { page: 1, per: 10, menu: false }); }
+function pgState(k) { ui.pgs = ui.pgs || {}; return ui.pgs[k] || (ui.pgs[k] = { page: 1, per: k === 'shift' ? 5 : 10, menu: false }); }
 function pgSlice(k, all) { const st = pgState(k), count = Math.max(1, Math.ceil(all.length / st.per)); st.page = Math.min(Math.max(1, st.page), count); const from = (st.page - 1) * st.per; return { st, count, from, list: all.slice(from, from + st.per) }; }
 const pgReset = k => { pgState(k).page = 1; };
-const PG_NOUN = { roster: 'member', members: 'member', users: 'user', promos: 'item', plans: 'plan', audit: 'event', access: 'event', freeze: 'request' };
-const pgList = k => k === 'roster' ? rosterList(session(ui.rosterId) || { booked: [], att: {} }) : k === 'members' ? memList() : k === 'users' ? userList() : k === 'promos' ? promoList() : k === 'plans' ? planList() : k === 'access' ? accessList() : k === 'freeze' ? freezeApproved() : auditSorted(auditList());
+const PG_NOUN = { roster: 'member', members: 'member', users: 'user', promos: 'item', plans: 'plan', audit: 'event', access: 'event', freeze: 'request', shift: 'receipt' };
+const pgList = k => k === 'shift' ? shiftList() : k === 'roster' ? rosterList(session(ui.rosterId) || { booked: [], att: {} }) : k === 'members' ? memList() : k === 'users' ? userList() : k === 'promos' ? promoList() : k === 'plans' ? planList() : k === 'access' ? accessList() : k === 'freeze' ? freezeApproved() : auditSorted(auditList());
 function pgFoot(k) { const all = pgList(k), p = pgSlice(k, all); return pagerHtml({ n: all.length, from: p.from, to: p.from + p.list.length, page: p.st.page, count: p.count, per: p.st.per, menu: p.st.menu, noun: PG_NOUN[k], left: k === 'members' ? memSelN() + ' of ' + all.length + ' row(s) selected.' : null, mn: 'pgMenu', pr: 'pgPer', pg: 'pgGo', key: k }); }
 function pgRefresh(k) {
   if (k === 'members') { memRefresh(); return; }
+  if (k === 'shift') { const r = $('#shbody'); if (r) r.innerHTML = shiftBody(); const f = $('#shpg'); if (f) f.innerHTML = pgFoot('shift'); return; }
   if (k === 'roster') { rosRefresh(); return; }
   if (k === 'users') { const r = $('#ubody'); if (r) r.innerHTML = usersBody(); const f = $('#upg'); if (f) f.innerHTML = pgFoot('users'); }
   else if (k === 'plans') { const r = $('#plbody'); if (r) { r.innerHTML = plansBody(); plSync(); } const f = $('#plpg'); if (f) f.innerHTML = ui.pview === 'card' ? '' : pgFoot('plans'); }
@@ -979,7 +1158,7 @@ function classListHtml(all) {
   const from = (ui.cpage - 1) * per, list = all.slice(from, from + per);
   const sel = csel(), nPg = list.filter(x => sel[x.id]).length, nSel = cselN();
   const rows = list.map(s => `<tr class="${s.cancelled || coachOff(s) ? 'cs-off' : ''}${can('class.manage') ? ' click' : ''}${sel[s.id] ? ' sel' : ''}" ${can('class.manage') ? 'data-act="classEdit" data-id="' + s.id + '" title="Click to edit this class"' : ''}><td class="mt-cb" data-act="cSel" data-id="${s.id}"><input type="checkbox" aria-label="Select ${esc(s.title)}" data-act="cSel" data-id="${s.id}" ${sel[s.id] ? 'checked' : ''}></td><td class="nowrap"><div class="b">${show(s.date)}</div><div class="muted sm cs-mono">${s.time}\u2013${sEnd(s)}</div></td>
-    <td><div class="b">${esc(s.title)}</div><div class="muted sm">${esc(s.type)}${s.cancelled && s.cancelReason ? ' \u00b7 ' + esc(s.cancelReason) : ''}</div></td><td>${esc(s.loc)}</td>
+    <td><div class="b">${esc(s.title)}</div><div class="muted sm">${esc(s.type)}${s.cancelled && s.cancelReason ? ' \u00b7 ' + esc(s.cancelReason) : ''}</div>${planTags(s)}</td><td>${esc(s.loc)}</td>
     <td>${esc(s.coach)}${coachOff(s) ? '<div class="cs-sub">Coach inactive \u2014 assign a substitute</div>' : ''}${s.subFor ? `<div class="cs-sub">Substitute for ${esc(s.subFor)}</div>` : ''}</td><td>${capCell(s)}</td><td>${sPill(s)}</td><td class="cs-ta">${classActs(s)}</td></tr>`).join('')
     || '<tr><td colspan="8" class="empty">No sessions match this week and filters.</td></tr>';
   const nLive = cselLive().length;
@@ -1031,17 +1210,18 @@ function attTable(s) {
   };
   const rows = ppl.map((m, i) => { const due = ser.filter(x => x.booked.includes(m.id) && !x.cancelled && x.date <= TODAY), pr = due.filter(x => x.att[m.id] === 'present').length;
     return `<tr><td class="rs-n">${i + 1}</td><td class="at-m">${m.id}</td><td><div class="who">${avatar(m)}<div class="b">${esc(m.name)}</div></div></td>${ser.map(x => cell(x, m)).join('')}<td class="cs-ta"><b>${pr}</b><span class="muted"> / ${due.length}</span></td></tr>`; }).join('') || `<tr><td colspan="${4 + ser.length}" class="empty">${ui.atq ? 'No members match.' : 'Nobody booked yet.'}</td></tr>`;
-  const heads = ser.map(x => `<th class="at-h${x.id === s.id ? ' cur' : ''}${x.cancelled ? ' off' : ''}" title="${esc(show(x.date))}"><b>${dayName(x.date)}</b><span>${show(x.date).slice(0, 6)}</span></th>`).join('');
+  const heads = ser.map(x => `<th class="at-h${x.id === s.id ? ' cur' : ''}${x.date === TODAY ? ' tod' : ''}${x.cancelled ? ' off' : ''}" title="${esc(show(x.date) + ' \u00b7 ' + x.time + '\u2013' + sEnd(x) + (x.cancelled ? ' \u00b7 Cancelled' : ''))}"><b>${dayName(x.date)}</b><span>${show(x.date).slice(0, 6)}</span>${x.date === TODAY ? '<em>Today</em>' : ''}</th>`).join('');
   return `<div class="table-wrap at-wrap"><table class="cs-table at-table"><thead><tr><th class="rs-n">#</th><th>Member ID</th><th>Name</th>${heads}<th class="cs-ta">Attended</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 function attRefresh() { const t = $('#atable'), s = session(ui.attId); if (t && s) t.innerHTML = attTable(s); }
+const DOW_L = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function attPage(s) {
   const ser = seriesOf(s), first = ser[0].date, last = ser[ser.length - 1].date, held = ser.filter(x => !x.cancelled && x.date <= TODAY);
   const slots = held.reduce((n, x) => n + x.booked.length, 0), pres = held.reduce((n, x) => n + Object.entries(x.att).filter(([id, v]) => v === 'present' && x.booked.includes(id)).length, 0);
-  const people = new Set(ser.flatMap(x => x.booked)).size;
-  return `<div class="page-head"><div><button class="btn small" data-act="rosterBack">${ico('left')}Back to classes</button><h2 style="margin-top:10px">${esc(s.title)} \u00b7 Attendance</h2><p class="muted">${show(first)} \u2013 ${show(last)} \u00b7 ${ser.length} day${ser.length === 1 ? '' : 's'} \u00b7 ${s.time}\u2013${sEnd(s)} \u00b7 ${esc(s.loc)} \u00b7 Coach ${esc(s.coach)}</p></div>
+  const people = new Set(ser.flatMap(x => x.booked)).size, dow = [...new Set(ser.map(x => new Date(x.date + 'T00:00:00').getDay()))].sort((p, q) => (p || 7) - (q || 7));
+  return `<div class="page-head"><div><button class="btn small" data-act="rosterBack">${ico('left')}Back to classes</button><h2 style="margin-top:10px">${esc(s.title)} \u00b7 Attendance</h2><p class="muted">${first === last ? show(first) : show(first) + ' \u2013 ' + show(last)} \u00b7 ${first === last ? 'One day' : 'Every ' + dow.map(d => DOW_L[d]).join(', ')} \u00b7 ${s.time}\u2013${sEnd(s)} \u00b7 ${esc(s.loc)} \u00b7 Coach ${esc(s.coach)}</p></div>
     <div class="row-actions">${gateH('roster.view', `<button class="btn" data-act="roster" data-id="${s.id}">${ico('users')}Open roster</button>`)}</div></div>
-  <div class="grid g4">${kpi('Course days', ser.length, held.length + ' held so far')}${kpi('Members', people, 'booked on any day')}${kpi('Present marks', pres, 'across held days')}${kpi('Attendance rate', slots ? Math.round(pres / slots * 100) + '%' : '\u2014', 'present of booked seats')}</div>
+  <div class="grid g4">${kpi('Course days', ser.length, held.length + ' held so far \u00b7 ' + (first === last ? show(first) : show(first).slice(0, 6) + ' \u2013 ' + show(last).slice(0, 6)))}${kpi('Members', people, 'booked on any day')}${kpi('Present marks', pres, 'across held days')}${kpi('Attendance rate', slots ? Math.round(pres / slots * 100) + '%' : '\u2014', 'present of booked seats')}</div>
   <div class="card" style="margin-top:16px"><div class="toolbar mb-bar"><div class="mb-search">${ico('search')}<input type="search" id="atq" placeholder="Search member, phone" aria-label="Search attendance list" autocomplete="off" spellcheck="false" value="${esc(ui.atq || '')}"></div></div>
   <div class="at-lg muted sm">Click a day to mark it: present, then no-show, then clear. Days that have not started are locked. Hover a day for the check-in time.</div>
   <div id="atable">${attTable(s)}</div></div>`;
@@ -1127,7 +1307,7 @@ function dClass() {
   const days = [['Mon', 1], ['Tue', 2], ['Wed', 3], ['Thu', 4], ['Fri', 5], ['Sat', 6], ['Sun', 0]].map(([l, v]) => `<button type="button" class="${c.days.includes(v) ? 'on' : ''}" aria-pressed="${c.days.includes(v)}" data-act="cfDay" data-id="${v}">${l}</button>`).join('');
   const first = occ[0] ? show(occ[0]) : 'the selected date', rmx = roomMax(c.room), overCap = rmx > 0 && +c.cap > rmx;
   return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right cs-drawer" role="dialog" aria-modal="true" aria-label="${ed ? 'Edit class' : 'Create class'}">
-    <header class="dl-head"><div><h2>${ed ? 'Edit class' : 'Create class'}</h2><p class="muted sm">${ed ? 'Change the schedule, room, coach or capacity. Booked members keep their bookings. Conflicts are checked automatically.' : 'Creates the class ready for booking in one step. Conflicts are checked automatically.'}</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('cal')}</span><div><h2>${ed ? 'Edit class' : 'Create class'}</h2><p class="muted sm">${ed ? 'Change the schedule, room, coach or capacity. Booked members keep their bookings. Conflicts are checked automatically.' : 'Creates the class ready for booking in one step. Conflicts are checked automatically.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
     <form class="dl-form" data-form="class" autocomplete="off"><div class="dl-body cs-db">
       <div class="cs-sec">Class details</div>
       <div class="cs-g2">${fld('Class name', `<input type="text" data-cf="title" value="${esc(c.title)}" placeholder="e.g. Morning HIIT, Pilates Core" maxlength="40">`)}${fld('Assigned coach', coaches.length ? sel('coach', coaches) : '<select disabled><option>No active coaches</option></select><small class="muted">Add or activate a coach in User &amp; access.</small>')}</div>
@@ -1194,7 +1374,7 @@ function mCancelClass(id) {
 function bars(vals, labels, hl, fv) {
   const W = 640, H = 170, max = Math.max(...vals, 1) * 1.12, bw = (W - 30) / vals.length;
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H + 26}" role="img" aria-label="Bar chart">`;
-  [0, .5, 1].forEach(g => { const y = H - g * (H - 14); s += `<line x1="30" x2="${W}" y1="${y}" y2="${y}" stroke="#e3e6eb"/><text x="26" y="${y + 4}" text-anchor="end">${fv(max * g)}</text>`; });
+  [0, .5, 1].forEach(g => { const y = H - g * (H - 14); s += `<line x1="30" x2="${W}" y1="${y}" y2="${y}" stroke="#e3e6eb"/><text x="26" y="${y + 4}" text-anchor="end">${fv(Math.round(max * g))}</text>`; });
   vals.forEach((v, i) => { const h = v / max * (H - 14), x = 30 + i * bw + bw * .2, w = bw * .6;
     s += `<rect x="${x}" y="${H - h}" width="${w}" height="${h}" rx="3" fill="${i === hl ? 'var(--accent)' : '#a1a1aa'}"><title>${labels[i]}: ${fv(v)}</title></rect><text x="${x + w / 2}" y="${H - h - 4}" text-anchor="middle" style="font-weight:600;fill:#14181f">${fv(v)}</text><text x="${x + w / 2}" y="${H + 16}" text-anchor="middle">${labels[i]}</text>`; });
   return s + '</svg>';
@@ -1220,7 +1400,7 @@ function tabMemReport() {
   return `<div class="page-head"><div><h2>Member report</h2><p class="muted">Membership status, plan mix and upcoming renewals across the club.</p></div><div class="row-actions"><button type="button" class="btn" data-act="repXls" data-id="member">${ico('sheet')}Export to Excel</button></div></div>${periodBar()}
   <div class="grid g4">${kpi('New members', joinedN, periodLabel().toLowerCase())}${kpi('Renewals', renewN, periodLabel().toLowerCase())}${kpi('Check-ins', inN, deniedN + ' denied \u00b7 ' + periodLabel().toLowerCase())}${kpi('Total members', all.length, mains.length + ' primary \u00b7 ' + (all.length - mains.length) + ' dependents')}</div>
   <div class="grid g4" style="margin-top:16px">${kpi('Active', act, Math.round(act / tot * 100) + '% of members')}${kpi('Expiring \u2264 30 days', soon.length, 'renewal chances')}${kpi('Expired / frozen', exp + frz, exp + ' expired \u00b7 ' + frz + ' frozen')}${kpi('Inside now', inn, 'live from card gate')}</div>
-  <div class="grid g2" style="margin-top:16px"><div class="card pad"><h3>Members by plan</h3><div class="list" style="margin-top:8px">${byPlan.map(([n, v]) => `<div><span class="b" style="min-width:100px">${esc(n)}</span><span style="flex:1;margin:0 12px"><span class="bar" style="display:block"><i style="width:${v / mx * 100}%"></i></span></span><b>${v}</b></div>`).join('')}</div>
+  <div class="grid g2" style="margin-top:16px"><div class="card pad"><h3>Members by plan</h3><div style="margin-top:8px">${donut(byPlan, 'members')}</div>
     <h3 style="margin-top:16px">By status</h3><div class="list" style="margin-top:8px">${stat.map(([n, v]) => `<div><span style="min-width:100px">${badge(n)}</span><span style="flex:1;margin:0 12px"><span class="bar" style="display:block"><i style="width:${v / tot * 100}%"></i></span></span><b>${v}</b></div>`).join('')}<div><span class="muted">Inside the club now</span><b>${inn}</b></div></div></div>
   <div class="card pad"><h3>Renewals due</h3><p class="muted sm">Primary memberships expiring in the next 6 months</p>${bars(due, [0, 1, 2, 3, 4, 5].map(mshort), 0, v => String(v))}</div></div>
   <div class="card" style="margin-top:16px"><div class="pad"><h3>Expiring soon <span class="chip">${soon.length}</span></h3><p class="muted sm">Active memberships ending within 30 days.</p></div>
@@ -1325,7 +1505,31 @@ function planCard(t, sel) { const used = planUse(t.name), pr = planPromos(t.name
     <div style="margin:12px 0"><span style="font-size:28px;font-weight:700">${money(t.monthly)}</span><span class="muted"> / month</span><div class="muted">or ${money(t.yearly)} / year</div></div>
     <div class="sm" style="margin-top:10px">Max freeze: <b>${t.freezeMax} days</b> · Dependents: <b>${t.maxDeps}</b></div>
     ${entList(t)}</div>`;  }
-const planList = () => { const q = (ui.plq || '').toLowerCase(), sf = ui.plstatus || 'all'; return S.tiers.filter(t => (sf === 'all' || (sf === 'ACTIVE') === planOn(t)) && (!q || (t.name + ' ' + (t.branch ? branchName(t.branch) : 'All branches')).toLowerCase().includes(q))); };
+const planFacs = t => FAC.filter(f => entOf(t, f.k).mode !== 'none');
+const planList = () => {
+  const q = (ui.plq || '').toLowerCase(), sf = ui.plstatus || 'all', fc = ui.plfac || 'all', so = ui.plsort || 'default';
+  const L = S.tiers.filter(t => (sf === 'all' || (sf === 'ACTIVE') === planOn(t)) && (fc === 'all' || entOf(t, fc).mode !== 'none') &&
+    (!q || (t.name + ' ' + (t.branch ? branchName(t.branch) : 'All branches') + ' ' + planFacs(t).map(f => f.n).join(' ')).toLowerCase().includes(q)));
+  const cmp = { name: (x, y) => x.name.localeCompare(y.name), low: (x, y) => x.monthly - y.monthly, high: (x, y) => y.monthly - x.monthly, members: (x, y) => planUse(y.name) - planUse(x.name) };
+  return cmp[so] ? L.sort(cmp[so]) : L;
+};
+/* Access summary for the list: only what the plan offers, colour-coded, with the limit */
+const entShort = e => ({ addon: 'Add-on', optional: 'Optional', included: 'Included', unlimited: 'Unlimited', priority: 'Priority' })[e.mode] || (e.limit + '\u00d7/' + (({ week: 'wk', day: 'day', year: 'yr' })[e.per] || 'mo'));
+const entTone = e => ({ addon: 'amber', optional: 'amber', included: 'ok', unlimited: 'ok', priority: 'blue' })[e.mode] || 'amber';
+const planAccessCell = t => {
+  const on = planFacs(t);
+  const chips = on.map(f => { const e = entOf(t, f.k); return '<span class="ent-mini ' + entTone(e) + '" title="' + esc(f.n + ': ' + entShort(e) + (e.note ? ' \u00b7 ' + e.note : '')) + '">' + esc(f.n) + '<i>' + esc(entShort(e)) + '</i></span>'; }).join('');
+  return '<div class="pl-acc"><div class="pl-acc-n"><b>' + on.length + '</b> of ' + FAC.length + ' facilities</div><div class="pl-chips">' + (chips || '<span class="muted sm">No facilities</span>') + '</div></div>';
+};
+const entMeans = (e, f) => ({ none: 'Not part of this plan. Entry to ' + f.door + ' is denied.', addon: 'Only with a paid add-on on top of the plan.', optional: 'Can be added to the plan for an extra fee.', included: 'Open to members during club hours.', unlimited: 'No limit on visits.', priority: 'Included, with priority when booking.' })[e.mode] || ('Up to ' + e.limit + ' visit' + (e.limit === 1 ? '' : 's') + ' per ' + (e.per || 'month') + '; extra visits are denied.');
+const planClasses = t => { const seen = {}, L = S.sessions.filter(x => !x.cancelled && x.date >= TODAY && (!x.plans || !x.plans.length || x.plans.includes(t.name)) && tierAt(t, roomBranch(x.loc))); L.forEach(x => { seen[x.title] = (seen[x.title] || 0) + 1; }); return { n: L.length, titles: Object.keys(seen).sort((a, b) => seen[b] - seen[a] || a.localeCompare(b)) }; };
+const planDetail = (t, cols) => {
+  const used = planUse(t.name), pr = planPromos(t.name), perks = (t.perks || []).filter(Boolean);
+  const rule = (k, v) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>';
+  return '<tr class="pl-det"><td colspan="' + cols + '"><div class="pl-dg"><div class="pl-dc"><h5>Access entitlements</h5><ul>' + FAC.map(f => { const e = entOf(t, f.k); return '<li><span class="ent-n"><b>' + esc(f.n) + '</b>' + entNote(e) + '<small class="ent-d"><span>' + esc(entMeans(e, f)) + '</span>' + (e.mode === 'none' ? '' : '<span class="ent-by">Checked by: ' + esc(f.how || f.door) + '</span>') + '</small></span>' + entCell(e) + '</li>'; }).join('') + '</ul>' + (() => { const c = planClasses(t); return '<h5 style="margin-top:14px">Bookable classes</h5><div class="muted sm">' + (c.n ? c.n + ' upcoming session' + (c.n === 1 ? '' : 's') + ' across ' + c.titles.length + ' class' + (c.titles.length === 1 ? '' : 'es') : 'No upcoming sessions open to this plan') + '</div>' + (c.titles.length ? '<div class="pl-chips" style="margin-top:6px">' + c.titles.slice(0, 8).map(n => '<span class="ent-mini blue">' + esc(n) + '</span>').join('') + (c.titles.length > 8 ? '<span class="ent-mini">+' + (c.titles.length - 8) + ' more</span>' : '') + '</div>' : ''); })() + '</div>' +
+    '<div class="pl-dc"><h5>Plan rules</h5><dl>' + rule('Monthly', money(t.monthly)) + rule('Yearly', money(t.yearly)) + rule('Freeze', 'up to ' + t.freezeMax + ' days') + rule('Dependents', t.maxDeps ? t.maxDeps : 'None') + rule('Branch', esc(t.branch ? branchName(t.branch) : 'All branches')) + rule('Members', used) + rule('Promos', pr || 'None') + '</dl>' +
+    (perks.length ? '<h5 style="margin-top:12px">Perks</h5><div class="pl-chips">' + perks.map(p => '<span class="ent-mini ok">' + esc(p) + '</span>').join('') + '</div>' : '') + '</div></div></td></tr>';
+};
 const plsel = () => ui.plsel || (ui.plsel = {});
 const plLocked = t => planUse(t.name) || planPromos(t.name) || S.tiers.length <= 1;
 const plDeletable = () => { const sel = plsel(); const picked = S.tiers.filter(t => sel[t.name] && !planUse(t.name) && !planPromos(t.name)); return picked.slice(0, Math.max(0, S.tiers.length - 1)); };
@@ -1338,13 +1542,16 @@ function plansBody() {
   const sw = t => { const on = planOn(t), lock = !can('plan.manage'); return `<span class="u-sw"><button type="button" class="tgl ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(t.name)} ${on ? 'active' : 'inactive'}" title="${on ? 'Active \u2013 click to turn off' : 'Inactive \u2013 click to turn on'}" data-act="planTog" data-id="${esc(t.name)}" ${lock ? 'disabled' : ''}><i></i></button><span class="u-sw-l ${on ? 'on' : ''}">${on ? 'Active' : 'Inactive'}</span></span>`; };
   const acts = t => { const why = S.tiers.length <= 1 ? 'At least one plan is required' : planUse(t.name) ? planUse(t.name) + ' member(s) are on this plan' : planPromos(t.name) + ' promo(s) use this plan', lock = plLocked(t); return `<div class="cs-acts">${gate('plan.manage', ia('planEdit', esc(t.name), 'edit', 'Edit ' + t.name))}${gate('plan.manage', ia('planDelAsk', esc(t.name), 'trash', lock ? 'Cannot delete: ' + why : 'Delete ' + t.name, 'dng', lock ? 'disabled' : ''))}</div>`; };
   if (pv === 'card') { const cards = all.map(t => planCard(t, sel)).join(''); return `<div class="grid g3">${cards || '<p class="muted">No plans match.</p>'}</div>`; }
-  const rows = list.map(t => { const used = planUse(t.name), pr = planPromos(t.name), on = planOn(t); return `<tr class="${on ? '' : 'off'}${sel[t.name] ? ' sel' : ''}"><td class="mt-cb" data-act="plSel" data-id="${esc(t.name)}"><input type="checkbox" aria-label="Select ${esc(t.name)}" data-act="plSel" data-id="${esc(t.name)}" ${sel[t.name] ? 'checked' : ''}></td><td><b class="pname">${esc(t.name)}</b><div class="muted sm">${esc(t.branch ? branchName(t.branch) : 'All branches')}</div></td><td><b>${money(t.monthly)}</b> <span class="muted sm">/ month</span><div class="muted sm">${money(t.yearly)} / year</div></td><td><b>${used}</b> <span class="muted sm">member${used === 1 ? '' : 's'}</span><div class="muted sm">${pr ? pr + ' promo' + (pr === 1 ? '' : 's') : 'No promos'}</div></td><td class="hide-sm">Freeze up to ${t.freezeMax} days<div class="muted sm">${t.maxDeps ? t.maxDeps + ' dependent' + (t.maxDeps === 1 ? '' : 's') : 'No dependents'}</div></td><td>${sw(t)}</td><td class="cs-ta">${acts(t)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">No plans match.</td></tr>';
-  return `<div class="cs-tw">${bar}<div class="table-wrap"><table class="cs-table"><thead><tr><th class="mt-cb" data-act="plSelAll">${allCb}</th><th>Plan</th><th>Price</th><th>Usage</th><th class="hide-sm">Limits</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  const open = ui.plopen || (ui.plopen = {});
+  const rows = list.map(t => { const used = planUse(t.name), pr = planPromos(t.name), on = planOn(t), isOpen = !!open[t.name];
+    return `<tr class="${on ? '' : 'off'}${sel[t.name] ? ' sel' : ''}${isOpen ? ' pl-open' : ''}"><td class="mt-cb" data-act="plSel" data-id="${esc(t.name)}"><input type="checkbox" aria-label="Select ${esc(t.name)}" data-act="plSel" data-id="${esc(t.name)}" ${sel[t.name] ? 'checked' : ''}></td><td><div class="pl-nm"><button type="button" class="pl-x${isOpen ? ' on' : ''}" data-act="plOpen" data-id="${esc(t.name)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Hide' : 'Show'} details of ${esc(t.name)}" title="${isOpen ? 'Hide' : 'Show'} details">${ico('chev')}</button><div><b class="pname">${esc(t.name)}</b><div class="muted sm">${esc(t.branch ? branchName(t.branch) : 'All branches')}</div></div></div></td><td><b>${money(t.monthly)}</b> <span class="muted sm">/ month</span><div class="muted sm">${money(t.yearly)} / year</div></td><td>${planAccessCell(t)}</td><td><b>${used}</b> <span class="muted sm">member${used === 1 ? '' : 's'}</span><div class="muted sm">${pr ? pr + ' promo' + (pr === 1 ? '' : 's') : 'No promos'}</div></td><td>${sw(t)}</td><td class="cs-ta">${acts(t)}</td></tr>${isOpen ? planDetail(t, 7) : ''}`; }).join('') || '<tr><td colspan="7" class="empty">No plans match.</td></tr>';
+  return `<div class="cs-tw">${bar}<div class="table-wrap"><table class="cs-table"><thead><tr><th class="mt-cb" data-act="plSelAll">${allCb}</th><th>Plan</th><th>Price</th><th>Access</th><th>Usage</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 function plansPane() {
   const pv = ui.pview || 'list';
   return `<div class="pane-head"><p class="muted">${S.tiers.length} plans${S.tiers.some(t => !planOn(t)) ? ' (' + S.tiers.filter(planOn).length + ' active)' : ''} \u00b7 prices, freeze limits and family quota apply everywhere straight away.</p>${gate('plan.manage', `<button class="btn primary" data-act="planNew">${ico('plus')}New plan</button>`)}</div>
-    <div class="${pv === 'card' ? 'plan-cards' : 'card'}"><div class="cs-tool"><div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="plq" placeholder="Search plans" aria-label="Search plans" value="${esc(ui.plq || '')}"></div><select id="plstatus" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['ACTIVE', 'Active'], ['INACTIVE', 'Inactive']], ui.plstatus || 'all')}</select></div>
+    <div class="${pv === 'card' ? 'plan-cards' : 'card'}"><div class="cs-tool"><div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="plq" placeholder="Search plans" aria-label="Search plans" value="${esc(ui.plq || '')}"></div><select id="plstatus" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['ACTIVE', 'Active'], ['INACTIVE', 'Inactive']], ui.plstatus || 'all')}</select><select id="plfac" aria-label="Filter by access"><option value="all">All access</option>${opts(FAC.map(f => [f.k, 'Includes ' + f.n]), ui.plfac || 'all')}</select><select id="plsort" aria-label="Sort plans">${opts([['default', 'Default order'], ['name', 'Name A\u2013Z'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['members', 'Most members']], ui.plsort || 'default')}</select></div>
+    ${pv === 'list' ? `<button type="button" class="btn small" data-act="plOpenAll">${ico('chev')}${planList().length && planList().every(t => (ui.plopen || {})[t.name]) ? 'Collapse all' : 'Expand all'}</button>` : ''}
     <div class="cs-seg" role="group" aria-label="View">${[['list', 'List', 'list'], ['card', 'Card', 'grid']].map(v => `<button type="button" class="${pv === v[0] ? 'on' : ''}" aria-pressed="${pv === v[0]}" data-act="pview" data-id="${v[0]}">${ico(v[2])}${v[1]}</button>`).join('')}</div></div>
     <div id="plbody">${plansBody()}</div><div id="plpg">${pv === 'card' ? '' : pgFoot('plans')}</div></div>`;
 }
@@ -1596,20 +1803,21 @@ function dUser(id) {
   const u = id ? S.users.find(x => x.id === id) : null, self = u && userSelf(u), title = u ? 'Edit user' : 'New user', cur = u ? u.role : 'desk';
   const RI = { admin: 'shield', desk: 'card', coach: 'cal' }, RD = { admin: 'Full access', desk: 'Desk & billing', coach: 'Classes & rosters' };
   const roleCards = Object.entries(RBAC.ROLES).map(([k, r]) => `<label class="role-card"><input type="radio" name="role" value="${k}" ${k === cur ? 'checked' : ''} ${self ? 'disabled' : ''}><span class="rc-tick">${ico('tick')}</span><span class="rc-t"><b>${esc(tr(r.label))}</b><small>${esc(RD[k] || '')}</small></span></label>`).join('');
-  const pw = (n, lbl, ph) => `<label>${lbl}<span class="pw"><input type="password" name="${n}" autocomplete="new-password" placeholder="${ph}"><button type="button" class="pw-btn" data-act="pwToggle" aria-label="Show or hide password">${ico('key')}</button></span></label>`;
   return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${title}">
-    <header class="dl-head"><div><h2>${title}</h2><p class="muted sm">${u ? 'Update this staff member\u2019s details, branch and role.' : 'Create a staff login and choose what it can do.'}</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
-    <form class="dl-form" data-form="user" data-id="${u ? u.id : ''}" id="userForm" autocomplete="off"><div class="dl-body f">
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('users')}</span><div><h2>${title}</h2><p class="muted sm">${u ? 'Update this staff member\u2019s details, branch and role.' : 'Create a staff login and choose what it can do.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="user" data-id="${u ? u.id : ''}" id="userForm" autocomplete="off"><div class="dl-body f dsecs-u">
+      <section class="dsec"><h4>Account info</h4>
       <label>Full name *<input type="text" name="nm" value="${esc(u ? u.name : '')}" autocomplete="off" placeholder="e.g. Sokha Chan"></label>
       <label>User ID *<input type="text" name="uid" value="${esc(u ? u.uid : '')}" autocomplete="off" placeholder="e.g. sokha.chan" spellcheck="false"></label>
       <label>Email<input type="email" name="email" value="${esc(u && u.email !== '\u2014' ? u.email : '')}" autocomplete="off" placeholder="name@riverside.club"></label>
       <label>Phone number<input type="tel" name="phone" value="${esc(u && u.phone !== '\u2014' ? u.phone : '')}" autocomplete="off" placeholder="012 345 678"></label>
-      <p class="hint" style="margin-top:-6px">Provide at least one of email or phone number.</p>
-      ${u ? '' : pw('pw', 'Password *', 'At least 8 characters') + pw('pw2', 'Confirm password *', 'Re-enter password')}
+      <p class="hint" style="margin-top:-6px">Provide at least one of email or phone number.</p></section>
+      ${u ? '' : `<section class="dsec pwsec"><div class="pw-h"><h4>Login password</h4><button type="button" class="pw-tg" data-act="pwShow" aria-pressed="false">${ico('eye')}<span>Show</span></button></div><label>Password *<input type="password" name="pw" autocomplete="new-password" placeholder="8+ characters, a letter and a digit"></label><label>Confirm Password *<input type="password" name="pw2" autocomplete="new-password" placeholder="Re-enter password"></label><p class="pw-note">${ico('info')}<span>The user signs in with their <b>User ID</b> and this password. At least 8 characters, with a letter and a digit.</span></p></section>`}
+      <section class="dsec"><h4>Access</h4>
       <label>Branch<select name="branch">${branchOpts(u ? u.branch || '' : primaryBranch().id, 'All branches')}</select><span class="hint">Which branch this staff member works at. "All branches" gives access to every branch.</span></label>
       <fieldset class="roles"><legend>Role *</legend><div class="role-cards">${roleCards}</div></fieldset>
       ${self ? '<p class="hint">You can\u2019t change your own role.</p>' : ''}
-      <p class="err" data-err></p></div>
+      </section><p class="err" data-err></p></div>
     <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('user.manage', `<button class="btn primary" type="submit">${u ? 'Save changes' : 'Create user'}</button>`)}</span></footer></form></aside>`;
 }
 const fld = (lbl, name, val, extra) => `<label>${lbl}<input type="${(extra && extra.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(extra && extra.attr) || ''}></label>`;
@@ -1628,7 +1836,7 @@ function setPrimary(b) {
 function dBranch(id) {
   const b = id ? S.branches.find(x => x.id === id) : { name: '', address: '', phone: '', wd: ['06:00', '21:00'], we: ['07:00', '20:00'], khqr: '', open: true }, title = id ? 'Edit branch' : 'Add new branch';
   return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${title}">
-    <header class="dl-head"><div><h2>${title}</h2><p class="muted sm">Shown on class schedules and user assignments.</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('pin')}</span><div><h2>${title}</h2><p class="muted sm">Shown on class schedules and user assignments.</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
     <form class="dl-form" data-form="branch" data-id="${esc(id || '')}" autocomplete="off"><div class="dl-body f">
       ${fld('Branch name *', 'nm', b.name, { attr: 'placeholder="e.g. Main Club - Toul Kork"' })}${fld('City / address *', 'address', b.address, { attr: 'placeholder="Street, district, city"' })}${fld('Phone', 'phone', b.phone, { type: 'tel' })}
       <div class="two">${fld('Mon\u2013Fri opens', 'wd0', b.wd[0], { type: 'time' })}${fld('Mon\u2013Fri closes', 'wd1', b.wd[1], { type: 'time' })}</div>
@@ -1927,7 +2135,7 @@ const setPw = (u, pw) => { u.salt = Math.random().toString(36).slice(2, 10); u.p
 const QUICK_LOGIN = [['admin', 1], ['desk', 2], ['coach', 2]];
 const quickUsers = () => QUICK_LOGIN.flatMap(([r, n]) => S.users.filter(u => u.role === r && u.status === 'ACTIVE').slice(0, n));
 function signInAs(u) {
-  S.me = u.id; S.role = u.role; RBAC.ROLES[u.role].user = u.name; S.viewBranch = ''; ui.brOpen = false;
+  S.me = u.id; S.role = u.role; RBAC.ROLES[u.role].user = u.name; S.viewBranch = ''; ui.brOpen = false; ui.ai = null;
   ui.signedOut = false; ui.settingsPage = false; ui.ob = freshOb(); ui.done = null; ui.drawer = null; ui.modal = null; ui.profile = null; ui.msel = {}; ui.profileOpen = ui.notifOpen = false; ui.sub = null;
   if (!RBAC.tabAllowed(u.role, ui.tab)) ui.tab = RBAC.firstTab(u.role);
   save(); render(); window.scrollTo(0, 0); toast('Signed in as ' + u.name + ' (' + RBAC.ROLES[u.role].label + ').', 'info');
@@ -1955,7 +2163,14 @@ function renderAuth() {
   app.hidden = ui.signedOut; root.innerHTML = ui.signedOut ? loginHtml() : '';
   if (ui.signedOut && !was) { const f = root.querySelector(prefs.rememberUser ? 'input[name=password]' : 'input[name=username]'); if (f) f.focus(); }
 }
-function mReceipt(id) { const r = S.receipts.find(x => x.id === id); return r ? shell('Invoice ' + invNo(r), '', invoiceHtml(r) + `<div class="row-actions" style="margin-top:12px;justify-content:flex-end"><button type="button" class="btn small" data-act="printInv">${ico('receipt')}Print invoice</button></div>`) : ''; }
+function mReceipt(id) {
+  const r = S.receipts.find(x => x.id === id); if (!r) return '';
+  const m = member(r.memberId), no = invNo(r);
+  return `<div class="scrim" data-act="close"></div><div class="modal inv-dlg" role="dialog" aria-modal="true" aria-label="Invoice ${no}">
+    <div class="inv-dh"><span class="ad-ic info">${ico('receipt')}</span><div class="inv-dt"><h2>Invoice ${no}</h2><p>${esc(m ? m.name : r.memberId)} \u00b7 ${show(r.date)}</p></div><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></div>
+    <div class="inv-db">${invoiceHtml(r)}</div>
+    <div class="ad-foot"><button type="button" class="btn" data-act="close">Close</button><button type="button" class="btn primary" data-act="printInv">${ico('receipt')}Print invoice</button></div></div>`;
+}
 /* ---------- quick booking: find member -> tap a session ---------- */
 const qbMatch = m => { const q = ((ui.qb && ui.qb.q) || '').trim().toLowerCase(); return status(m) === 'ACTIVE' && (!q || [m.name, m.id, m.phone, m.card].join(' ').toLowerCase().includes(q)); };
 const qbReason = (s, m) => s.booked.includes(m.id) ? 'Booked' : s.booked.length >= s.cap ? 'Full' : (s.plans && s.plans.length && !s.plans.includes(main(m).tier)) ? 'Plan not eligible' : (s.type === 'Court' && !hasAccess(m, 'Tennis Courts')) ? 'No court access' : '';
@@ -1972,8 +2187,16 @@ function qbSessions(m) {
     const act = r === 'Booked' ? `<span class="qb-done">${ico('tick')}Booked</span>` : r ? `<span class="qb-no">${r}</span>` : `<button type="button" class="btn small primary" data-act="qbBook" data-id="${x.id}">Book</button>`;
     return head + `<div class="qb-row${r ? ' off' : ''}${r === 'Booked' ? ' got' : ''}"><div class="qb-time"><b>${x.time}</b><span>${sEnd(x)}</span></div><div class="qb-t"><span class="qb-ti"><b>${esc(x.title)}</b>${x.type === 'Court' ? '<span class="chip">Court</span>' : ''}</span><span class="muted sm">${esc(x.loc)} \u00b7 ${esc(x.coach)}</span><span class="qb-cap"><span class="qb-bar ${pct >= 100 ? 'full' : left <= 2 ? 'low' : ''}"><i style="width:${pct}%"></i></span><span class="qb-sp">${left > 0 ? left + (left === 1 ? ' spot' : ' spots') + ' left' : 'Full'}</span></span></div><div class="qb-act">${act}</div></div>`; }).join('');
 }
+/* shown over quick booking after "Book"; Cancel, the backdrop and Escape all return to the session list */
+function mQuickConfirm(x, m) {
+  return alertDlg({ tone: 'info', icon: 'cal', title: 'Confirm booking?', text: 'The member takes one spot in this session.',
+    target: adWho(avatar(m), m.name, m.id + ' \u00b7 ' + esc(main(m).tier) + ' plan') + adWho(`<span class="av">${ico('cal')}</span>`, x.title, show(x.date) + ' \u00b7 ' + x.time + '\u2013' + sEnd(x) + ' \u00b7 ' + esc(x.loc) + ' \u00b7 ' + esc(x.coach)),
+    act: 'qbConfirm', id: x.id, confirm: `${ico('tick')}Confirm booking` })
+    .replace(/data-act="close"/g, 'data-act="qbBack"').replace('class="btn danger" data-act="qbConfirm"', 'class="btn primary" data-act="qbConfirm"');
+}
 function mQuick() {
   const q = ui.qb || (ui.qb = { q: '', mid: '' }), m = q.mid ? member(q.mid) : null;
+  if (m && q.ask && session(q.ask)) return mQuickConfirm(session(q.ask), m);
   const steps = `<div class="qb-steps"><span class="${m ? 'done' : 'on'}"><b>${m ? ico('tick') : 1}</b>Member</span><i></i><span class="${m ? 'on' : ''}"><b>2</b>Session</span></div>`;
   const chip = (v, l) => `<button type="button" class="${(q.type || '') === v ? 'on' : ''}" aria-pressed="${(q.type || '') === v}" data-act="qbType" data-id="${v}">${l}</button>`;
   const body = m
@@ -1981,8 +2204,8 @@ function mQuick() {
       <div class="qb-filters"><div class="cs-seg" role="group" aria-label="Type">${chip('', 'All')}${chip('Class', 'Classes')}${chip('Court', 'Courts')}</div><div class="cbx-search qb-search qb-ss">${ico('search')}<input type="text" id="qbs" value="${esc(q.sq || '')}" placeholder="Search class, coach, room" autocomplete="off"></div><label class="qb-av"><input type="checkbox" id="qbAvail" ${q.avail ? 'checked' : ''}>Available only</label></div>
       <div class="qb-list" id="qbSess">${qbSessions(m)}</div>`
     : `<div class="cbx-search qb-search">${ico('search')}<input type="text" id="qbq" value="${esc(q.q || '')}" placeholder="Search member by name, ID, phone or card\u2026" autocomplete="off"></div><div class="qb-members" id="qbList">${qbMembers()}</div>`;
-  const foot = `<div class="qb-foot"><span class="muted sm">${q.count ? `<b>${q.count}</b> booking${q.count > 1 ? 's' : ''} made` : 'Bookings are confirmed instantly.'}</span><button type="button" class="btn ${q.count ? 'primary' : ''}" data-act="close">${q.count ? 'Done' : 'Close'}</button></div>`;
-  return shell('Quick booking', m ? 'Pick a session \u2014 tap Book to confirm.' : 'Find the member you want to book (active members only).', `<div class="qb">${steps}${body}${foot}</div>`);
+  const foot = `<div class="qb-foot"><span class="muted sm">${q.count ? `<b>${q.count}</b> booking${q.count > 1 ? 's' : ''} made` : 'You will be asked to confirm each booking.'}</span><button type="button" class="btn ${q.count ? 'primary' : ''}" data-act="close">${q.count ? 'Done' : 'Close'}</button></div>`;
+  return shell('Quick booking', m ? 'Pick a session and tap Book.' : 'Find the member you want to book (active members only).', `<div class="qb">${steps}${body}${foot}</div>`);
 }
 /* booking modal: pick one or more active members; plan / court rules are checked per member */
 const bkWhy = (s, m) => (s.plans && s.plans.length && !s.plans.includes(main(m).tier)) ? `${main(m).tier} plan not eligible`
@@ -2024,7 +2247,7 @@ const entRow = (t, f) => { const e = entOf(t, f.k), lm = e.mode === 'limited'; r
 function dPlan(name) {
   const t = name ? tier(name) : { name: '', monthly: 40, yearly: 400, freezeMax: 14, maxDeps: 0, courts: false, perks: [], ent: { gym: { mode: 'unlimited' }, pool: { mode: 'none' }, courts: { mode: 'none' }, classes: { mode: 'unlimited' } } }, isNew = !name, title = isNew ? 'New plan' : 'Edit ' + t.name;
   return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <header class="dl-head"><div><h2>${esc(title)}</h2><p class="muted sm">${isNew ? 'Add a membership plan \u2014 it appears in checkout and promo eligibility straight away.' : 'Pricing, freeze limit, family quota and access.'}</p></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('card')}</span><div><h2>${esc(title)}</h2><p class="muted sm">${isNew ? 'Add a membership plan \u2014 it appears in checkout and promo eligibility straight away.' : 'Pricing, freeze limit, family quota and access.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
     <form class="dl-form" data-form="plan" data-id="${esc(name || '')}" autocomplete="off"><div class="dl-body f dsecs">
       <section class="dsec"><h4>Details</h4>
         <label>Plan name *<input type="text" name="nm" value="${esc(t.name)}" maxlength="24" placeholder="e.g. Student, Corporate" ${isNew ? '' : 'readonly'}>${isNew ? '' : '<span class="hint">The name can\u2019t be changed after the plan is created.</span>'}</label></section>
@@ -2097,30 +2320,92 @@ function dOffer(base, id) {
 /* ---------- shift report (Front Desk) ---------- */
 const SHIFT_METHODS = [['Cash', 'var(--accent)'], ['KHQR', '#0F766E'], ['Card', '#7C3AED'], ['Bank Transfer', '#C2410C']];
 const shiftWho = () => RBAC.ROLES[S.role].user;
-const shiftRows = () => { const all = RCP().filter(r => r.date === TODAY).sort((a, b) => a.at.localeCompare(b.at)); return all.filter(r => r.by === shiftWho()); };
+/* own receipts within the period picked in the filter bar (Today by default, as on the dashboard) */
+const shiftToday = () => periodRange().every(d => d === TODAY);
+const shiftRows = () => { const [a, b] = periodRange(), all = RCP().filter(r => inPer(r.date, a, b)).sort((a, b) => a.at.localeCompare(b.at)); return all.filter(r => r.by === shiftWho()); };
 function shiftStats() {
-  const rows = shiftRows(), ok = rows.filter(paid), bad = rows.filter(r => !paid(r)), sum = L => L.reduce((n, r) => n + r.total, 0), collected = sum(ok);
-  return { rows, ok, bad, collected, refunded: sum(bad), news: ok.filter(r => r.kind === 'New member').length, renewals: ok.filter(r => r.kind !== 'New member').length,
+  const rows = shiftRows(), ok = rows.filter(paid), off = r => (r.promo || 0) + (r.ext || 0), cut = ok.filter(r => off(r) > 0), sum = L => L.reduce((n, r) => n + r.total, 0), collected = sum(ok);
+  return { rows, ok, collected, discounts: cut.reduce((n, r) => n + off(r), 0), discounted: cut.length, news: ok.filter(r => r.kind === 'New member').length, renewals: ok.filter(r => r.kind !== 'New member').length,
     by: SHIFT_METHODS.map(([m, c]) => { const L = ok.filter(r => r.method === m); return { m, c, n: L.length, amt: sum(L) }; }) };
+}
+/* datatable: search, filters and sortable columns (newest first until a header is clicked), 5 rows per page */
+const SHIFT_COLS = [['at', 'Time'], ['id', 'Receipt'], ['member', 'Member'], ['kind', 'Type', 'hide-sm'], ['method', 'Payment'], ['by', 'Staff', 'hide-sm'], ['total', 'Total'], ['status', 'Status']];
+const shiftSort = () => ui.shSort || { k: 'at', dir: -1 };
+function shiftList() {
+  const q = (ui.shq || '').trim().toLowerCase(), mf = ui.shMethod || 'all', sf = ui.shStatus || 'all', { k, dir } = shiftSort();
+  const name = r => (member(r.memberId) || {}).name || r.memberId;
+  const val = r => k === 'total' ? r.total : k === 'member' ? name(r).toLowerCase() : k === 'status' ? recStatus(r) : String(r[k] || '').toLowerCase();
+  return shiftRows().filter(r => (mf === 'all' || r.method === mf) && (sf === 'all' || recStatus(r) === sf) && (!q || [r.id, r.memberId, name(r)].join(' ').toLowerCase().includes(q)))
+    .sort((x, y) => (val(x) < val(y) ? -1 : val(x) > val(y) ? 1 : 0) * dir);
+}
+function shiftBody() {
+  const stc = { PAID: ['Paid', 'ok'], REFUNDED: ['Refunded', 'warn'], VOID: ['Void', 'bad'] }, { k: sk, dir: sd } = shiftSort();
+  const head = SHIFT_COLS.map(([k, l, c]) => `<th class="${c || ''}" aria-sort="${sk !== k ? 'none' : sd < 0 ? 'descending' : 'ascending'}"><button type="button" class="al-sort" data-act="shSort" data-id="${k}">${l}<span>${sk === k ? (sd < 0 ? '\u2193' : '\u2191') : '\u21c5'}</span></button></th>`).join('');
+  const none = shiftRows().length ? 'No receipts match.' : 'No receipts in this period.';
+  const rows = pgSlice('shift', shiftList()).list.map(r => { const m = member(r.memberId), st = stc[recStatus(r)] || stc.PAID; return `<tr class="click" data-act="receipt" data-id="${r.id}"><td>${shiftToday() ? '' : show(r.date) + ' '}${showT(r.at)}</td><td class="b">${r.id}</td><td>${esc(m ? m.name : r.memberId)}<div class="muted sm">${esc(r.tier)} ${esc(r.term)}</div></td><td class="hide-sm">${esc(r.kind)}</td><td>${esc(r.method)}</td><td class="hide-sm">${esc(r.by || '')}</td><td class="b">${money(r.total)}</td><td><span class="pk-st ${st[1]}">${st[0].toUpperCase()}</span></td><td class="cs-ta"><div class="cs-acts">${ia('receipt', r.id, 'receipt', 'View receipt ' + r.id)}</div></td></tr>`; }).join('') || `<tr><td colspan="9" class="empty">${none}</td></tr>`;
+  return `<div class="table-wrap"><table class="cs-table"><thead><tr>${head}<th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+/* money collected, stacked by payment type: per hour for a single day (08:00-17:00, wider if needed), else per day or week */
+function shiftSeries(ok) {
+  const [from, to] = periodRange(), series = bucket => SHIFT_METHODS.map(([m, c]) => ({ name: m, color: c, get: x => ok.filter(r => r.method === m && bucket(r, x)).reduce((n, r) => n + r.total, 0) }));
+  if (from !== to) { const D = dashBuckets(from, to); return { title: D.weekly ? 'Collected by week' : 'Collected by day', unit: D.weekly ? 'Week' : 'Day', B: D, series: series((r, x) => inPer(r.date, x.x, x.y)) }; }
+  const hr = r => new Date(r.at).getHours(), hs = ok.map(hr), lo = Math.min(8, ...hs), hi = Math.max(17, ...hs), two = n => String(n).padStart(2, '0');
+  const B = { bk: Array.from({ length: hi - lo + 1 }, (_, i) => ({ h: lo + i, label: two(lo + i), tip: two(lo + i) + ':00' })) };
+  return { title: 'Collected by hour', unit: 'Hour', B, series: series((r, x) => hr(r) === x.h) };
+}
+function shiftChart(ok) {
+  const C = shiftSeries(ok);
+  return stackedChart(C.title, 'Paid receipts in this period', C.B, C.series, v => money(v));
+}
+/* share of collected money per payment type, drawn as a doughnut */
+function shiftPay(K) {
+  const R_ = 46, W = 18, C = 2 * Math.PI * R_, gap = K.by.filter(x => x.amt > 0).length > 1 ? 2.5 : 0;
+  const pct = x => K.collected > 0 ? Math.round(x.amt / K.collected * 100) : 0;
+  let cum = 0;
+  const segs = K.by.map((x, i) => { const frac = K.collected > 0 ? x.amt / K.collected : 0, len = Math.max(0, frac * C - gap), off = cum; cum += frac * C; return x.amt > 0 ? `<circle class="dn-seg" cx="60" cy="60" r="${R_}" fill="none" stroke="${x.c}" stroke-width="${W}" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off - gap / 2).toFixed(2)}" style="--dn-c:${C.toFixed(2)};animation-delay:${i * 120}ms"><title>${x.m}: ${money(x.amt)} (${pct(x)}%)</title></circle>` : ''; }).join('');
+  return `<h3 class="sh-h">Collected by payment type</h3>
+    <div class="dn"><div class="dn-ch"><svg viewBox="0 0 120 120" role="img" aria-label="Collected by payment type"><circle cx="60" cy="60" r="${R_}" fill="none" class="dn-bg" stroke-width="${W}"/><g transform="rotate(-90 60 60)">${segs}</g></svg><div class="dn-c"><b>${money(K.collected)}</b><span>Total collected</span></div></div>
+    <ul class="dn-lg">${K.by.map(x => `<li title="${x.n} receipt${x.n === 1 ? '' : 's'}"><i style="background:${x.c}"></i><span>${x.m}</span><b>${money(x.amt)}</b><em>${pct(x)}%</em></li>`).join('')}</ul></div>`;
 }
 function tabShift() {
   const K = shiftStats(), cash = K.by[0].amt;
-  const kp = (l, v, sub, ic, tone) => `<div class="sh-k ${tone}"><span class="sh-ki">${ico(ic)}</span><div class="sh-kt"><span>${l}</span><b>${v}</b><small>${sub}</small></div></div>`;
-  const mrow = x => { const pct = K.collected > 0 ? Math.round(x.amt / K.collected * 100) : 0; return `<div class="sh-m"><span class="sh-dot" style="background:${x.c}"></span><span class="sh-n">${x.m}<small class="muted"> \u00b7 ${x.n} receipt${x.n === 1 ? '' : 's'}</small></span><b>${money(x.amt)}</b><span class="muted sm sh-p">${pct}%</span><div class="ubar" role="progressbar" aria-label="${x.m} share" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%;background:${x.c}"></i></div></div>`; };
-  const stc = { PAID: ['Paid', 'ok'], REFUNDED: ['Refunded', 'warn'], VOID: ['Void', 'bad'] };
-  const rows = [...K.rows].reverse().map(r => { const m = member(r.memberId), st = stc[recStatus(r)] || stc.PAID; return `<tr class="click" data-act="receipt" data-id="${r.id}"><td>${showT(r.at)}</td><td class="b">${r.id}</td><td>${esc(m ? m.name : r.memberId)}<div class="muted sm">${esc(r.tier)} ${esc(r.term)}</div></td><td class="hide-sm">${esc(r.kind)}</td><td>${esc(r.method)}</td><td class="hide-sm">${esc(r.by || '')}</td><td class="b">${money(r.total)}</td><td><span class="pk-st ${st[1]}">${st[0].toUpperCase()}</span></td></tr>`; }).join('') || '<tr><td colspan="8" class="empty">No receipts in this shift yet.</td></tr>';
-  return `<div class="page-head"><div><h2>Shift report</h2><p class="muted">${show(TODAY)} \u00b7 ${esc(shiftWho())} \u00b7 ${esc(myBranch() ? branchName(myBranch()) : 'All branches')}</p></div><div class="row-actions"><button type="button" class="btn" data-act="shiftXls">${ico('sheet')}Export to Excel</button></div></div>
-  <div class="sh-kpis">${kp('Total collected', money(K.collected), K.ok.length + ' receipt' + (K.ok.length === 1 ? '' : 's'), 'receipt', 't-blue')}${kp('Cash to hand over', money(cash), 'Cash collected this shift', 'cash', 't-green')}${kp('New members \u00b7 Renewals', K.news + ' \u00b7 ' + K.renewals, 'paid in this shift', 'users', 't-violet')}${kp('Refunds & voids', money(K.refunded), K.bad.length + ' reversal' + (K.bad.length === 1 ? '' : 's'), 'info', 't-amber')}</div>
-  <section class="card pad" style="margin-bottom:16px"><h3 style="margin-bottom:12px">Collected by payment type</h3><div class="sh-list">${K.by.map(mrow).join('')}</div></section>
-  <section class="card"><div class="table-wrap"><table><thead><tr><th>Time</th><th>Receipt</th><th>Member</th><th class="hide-sm">Type</th><th>Payment</th><th class="hide-sm">Staff</th><th>Total</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div></section>`;
+  return `<div class="page-head"><div><h2>Shift report</h2>${periodBar()}</div><div class="row-actions"><button type="button" class="btn" data-act="shiftXls">${ico('sheet')}Export to Excel</button></div></div>
+  <div class="grid g4" style="margin-bottom:16px">${kpi('Total collected', money(K.collected), K.ok.length + ' receipt' + (K.ok.length === 1 ? '' : 's'))}${kpi(shiftToday() ? 'Cash to hand over' : 'Cash collected', money(cash), periodLabel().toLowerCase())}${kpi('New members \u00b7 Renewals', K.news + ' \u00b7 ' + K.renewals, periodLabel().toLowerCase())}${kpi('Discounts given', money(K.discounts), K.discounted + ' discounted receipt' + (K.discounted === 1 ? '' : 's'))}</div>
+  <div class="sh-grid">${shiftChart(K.ok)}<section class="card pad" id="shpay">${shiftPay(K)}</section></div>
+  <div class="card"><div class="cs-tool"><div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="shq" placeholder="Search receipt or member" aria-label="Search receipts" value="${esc(ui.shq || '')}"></div><select id="shmethod" aria-label="Filter by payment type"><option value="all">All payment types</option>${opts(SHIFT_METHODS.map(([m]) => [m, m]), ui.shMethod || 'all')}</select><select id="shstatus" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['PAID', 'Paid'], ['REFUNDED', 'Refunded'], ['VOID', 'Void']], ui.shStatus || 'all')}</select></div></div>
+    <div class="cs-tw" id="shbody">${shiftBody()}</div><div id="shpg">${pgFoot('shift')}</div></div>`;
 }
+/* the Excel report mirrors the screen: title and period, the four cards, both charts, then the table as searched, filtered and sorted */
 function shiftSheets() {
-  const K = shiftStats(), sh = v => K.collected > 0 ? r2(v / K.collected * 100) : 0;
-  const summary = [['Item', 'Value', 'Note'], ['Report', 'Shift report', ''], ['Date', TODAY, ''], ['Staff', shiftWho(), 'My shift'], ['Branch', myBranch() ? branchName(myBranch()) : 'All branches', ''],
-    ['Total collected', r2(K.collected), K.ok.length + ' receipts'], ['Refunds & voids', r2(K.refunded), K.bad.length + ' reversals'], ['New members', K.news, ''], ['Renewals', K.renewals, '']]
-    .concat(K.by.map(x => [x.m, r2(x.amt), x.n + ' receipts \u00b7 ' + sh(x.amt) + '% of collected']));
-  const recs = [['Receipt', 'Time', 'Member ID', 'Member', 'Plan', 'Term', 'Type', 'Payment', 'Total', 'Status', 'Staff']].concat(K.rows.map(r => { const m = member(r.memberId); return [r.id, hmOf(new Date(r.at).getTime()), r.memberId, m ? m.name : '', r.tier, r.term, r.kind, r.method, r2(r.total), recStatus(r), r.by || '']; }));
-  return [{ name: 'Summary', rows: summary }, { name: 'Receipts', rows: recs }];
+  const K = shiftStats(), C = shiftSeries(K.ok), L = shiftList(), [a, b] = periodRange(), T = v => (prefs.lang === 'km' && window.I18N ? I18N.t(v) : v);
+  const cell = (v, s) => ({ v, s }), hex = c => { const v = c.startsWith('var(') ? getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() : c; return /^#[0-9a-f]{6}$/i.test(v) ? v.slice(1).toUpperCase() : '2563EB'; };
+  const colors = SHIFT_METHODS.map(([, c]) => hex(c)), pct = x => (K.collected > 0 ? x.amt / K.collected : 0);
+  /* chart data sheet: payment types in rows 2-5, then one row per hour, day or week */
+  const data = [[T('Payment type'), T('Receipts'), T('Amount'), T('Share')].map(v => cell(v, 8))]
+    .concat(K.by.map(x => [cell(T(x.m), 9), cell(x.n, 9), cell(r2(x.amt), 10), cell(pct(x), 12)]), [[]], [[T(C.unit)].concat(C.series.map(se => T(se.name))).map(v => cell(v, 8))],
+      C.B.bk.map(x => [cell(x.label, 9)].concat(C.series.map(se => cell(r2(se.get(x)), 10)))));
+  const first = 8, last = first + C.B.bk.length - 1, ref = col => "'Chart data'!$" + col + '$' + first + ':$' + col + '$' + last;
+  const charts = [
+    { type: 'bar', at: [0, 8, 6, 28], title: T(C.title), cats: { ref: ref('A'), vals: C.B.bk.map(x => x.label) }, series: C.series.map((se, i) => ({ name: T(se.name), color: colors[i], ref: ref(xlsxCol(i + 1)), vals: C.B.bk.map(x => r2(se.get(x))) })) },
+    { type: 'doughnut', at: [6, 8, 9, 28], title: T('Collected by payment type') + ' \u00b7 ' + money(K.collected), cats: { ref: "'Chart data'!$A$2:$A$5", vals: K.by.map(x => T(x.m)) }, series: [{ name: T('Amount'), ref: "'Chart data'!$C$2:$C$5", vals: K.by.map(x => r2(x.amt)), colors }] }];
+  /* the four cards, each two or three columns wide */
+  const card = (vals, s) => [cell(vals[0], s), cell('', s), cell(vals[1], s), cell('', s), cell(vals[2], s), cell('', s), cell(vals[3], s), cell('', s), cell('', s)];
+  const filters = [ui.shq ? T('Search') + ': ' + ui.shq.trim() : '', ui.shMethod && ui.shMethod !== 'all' ? T(ui.shMethod) : '', ui.shStatus && ui.shStatus !== 'all' ? T(ui.shStatus) : ''].filter(Boolean).join(' \u00b7 ');
+  const rows = [
+    [cell(T('Shift report'), 2)],
+    [cell(T(periodLabel()) + ' \u00b7 ' + T(show(a) + (a !== b ? ' \u2013 ' + show(b) : '')) + ' \u00b7 ' + shiftWho() + ' \u00b7 ' + T(myBranch() ? branchName(myBranch()) : 'All branches'), 3)],
+    [],
+    card([T('Total collected'), T(shiftToday() ? 'Cash to hand over' : 'Cash collected'), T('New members \u00b7 Renewals'), T('Discounts given')], 4),
+    [cell(r2(K.collected), 11), cell('', 5), cell(r2(K.by[0].amt), 11), cell('', 5), cell(K.news + ' \u00b7 ' + K.renewals, 5), cell('', 5), cell(r2(K.discounts), 11), cell('', 5), cell('', 5)],
+    card([T(K.ok.length + ' receipt' + (K.ok.length === 1 ? '' : 's')), T(periodLabel().toLowerCase()), T(periodLabel().toLowerCase()), T(K.discounted + ' discounted receipt' + (K.discounted === 1 ? '' : 's'))], 6)
+  ];
+  while (rows.length < 29) rows.push([]);
+  rows.push([cell(T('Receipts') + ' (' + L.length + ')' + (filters ? ' \u00b7 ' + filters : ''), 7)]);
+  rows.push(['Time', 'Receipt', 'Member', 'Plan', 'Type', 'Payment', 'Staff', 'Total', 'Status'].map(v => cell(T(v), 8)));
+  L.forEach(r => { const m = member(r.memberId); rows.push([(shiftToday() ? '' : show(r.date) + ' ') + showT(r.at), r.id, m ? m.name : r.memberId, T(r.tier + ' ' + r.term), T(r.kind), T(r.method), r.by || ''].map(v => cell(v, 9)).concat([cell(r2(r.total), 10), cell(T(recStatus(r)), 9)])); });
+  if (!L.length) rows.push([cell(T(K.rows.length ? 'No receipts match.' : 'No receipts in this period.'), 3)]);
+  const merges = [4, 5, 6].flatMap(n => ['A' + n + ':B' + n, 'C' + n + ':D' + n, 'E' + n + ':F' + n, 'G' + n + ':I' + n]);
+  return [{ name: 'Shift report', rows, plain: true, grid: false, widths: [20, 13, 24, 22, 15, 16, 16, 14, 12], merges, charts }, { name: 'Chart data', rows: data, plain: true, widths: [22, 14, 14, 14, 16] }];
 }
 const TABS_FN = { shift: tabShift, club: tabClub, users: tabUsers, dashboard: tabDashboard, onboarding: tabOnboarding, card: tabCard, members: tabMembers, bookings: tabClasses, receipts: tabReceipts, memreport: tabMemReport, plans: tabPlans };
 function render() {
@@ -2132,7 +2417,7 @@ function render() {
   $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), delUsers: () => mDelUsers(), cancelClasses: () => mCancelClasses(), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPlans: () => mDelPlans(), delPromo: () => mDelPromo(m.id), delPromos: () => mDelPromos(), delDisc: () => mDelDisc(m.id), club: mClub, room: () => mRoom(m.id), delClub: () => mDelClub(m.id) }[m.type])() : '';
   const dw = ui.drawer, dkey = dw ? dw.type + ':' + (dw.id || '') : null, droot = $('#drawerRoot'), dbody = droot.querySelector('.dl-body'), dscroll = dbody ? dbody.scrollTop : 0;
   droot.classList.toggle('still', !!dkey && dkey === ui.dkey); ui.dkey = dkey;
-  droot.innerHTML = dw ? (dw.type === 'manage' ? dManage(dw.id) : dw.type === 'class' ? dClass() : dw.type === 'plan' ? dPlan(dw.id) : dw.type === 'branch' ? dBranch(dw.id) : dw.type === 'promo' ? dPromo(dw.id) : dw.type === 'disc' ? dDisc(dw.id) : dUser(dw.id)) : '';
+  droot.innerHTML = dw ? (dw.type === 'manage' ? dManage(dw.id) : dw.type === 'class' ? dClass() : dw.type === 'plan' ? dPlan(dw.id) : dw.type === 'branch' ? dBranch(dw.id) : dw.type === 'promo' ? dPromo(dw.id) : dw.type === 'disc' ? dDisc(dw.id) : dw.type === 'assist' ? dAssist() : dUser(dw.id)) : '';
   if (dw && droot.classList.contains('still')) { const nb = droot.querySelector('.dl-body'); if (nb) nb.scrollTop = dscroll; }
   if (dw && ui.dfocus) { ui.dfocus = false; const f = $('#drawerRoot input'); if (f) f.focus(); }
   renderAuth(); applyCollapsed(); memSync();
@@ -2141,12 +2426,14 @@ function render() {
   document.body.style.overflow = (m || ui.drawer) ? 'hidden' : '';
   save();
 }
+/* leave the booking confirmation and keep the session list where it was */
+const qbBack = () => { ui.qb.ask = ''; render(); const L = $('#qbSess'); if (L) L.scrollTop = ui.qb.top || 0; };
 const openModal = (type, id) => { ui.modal = { type, id }; ui.focus = true; render(); };
 const err = (f, msg) => { const e = f.querySelector('[data-err]'); if (e) e.textContent = msg; return false; };
 const closeNav = () => { $('#side').classList.remove('open'); $('#navScrim').hidden = true; };
 
 function setRole(r) {
-  const prev = ui.tab; S.role = r; ui.modal = null; ui.drawer = null; ui.notifOpen = false; ui.profileOpen = false; ui.sub = null;
+  const prev = ui.tab; S.role = r; ui.ai = null; ui.modal = null; ui.drawer = null; ui.notifOpen = false; ui.profileOpen = false; ui.sub = null;
   if (!RBAC.tabAllowed(r, prev)) {
     ui.tab = RBAC.firstTab(r);
     toast(`${RBAC.TABS.find(t => t.id === prev).label} is restricted for ${RBAC.ROLES[r].label} — redirected to ${RBAC.TABS.find(t => t.id === ui.tab).label}.`, 'info');
@@ -2169,10 +2456,13 @@ document.addEventListener('click', ev => {
   switch (a) {
     case 'tab': ui.tab = id; ui.settingsPage = false; ui.profile = null; ui.rosterId = null; ui.attId = null; ui.modal = null; closeNav(); render(); window.scrollTo(0, 0); break;
     case 'locked': toast(RBAC.needTab(id) + ' to open this tab.', 'info'); break;
+    case 'pwShow': { const box = el.closest('.pwsec'), ins = box.querySelectorAll('input[name=pw], input[name=pw2]'), show = ins[0].type === 'password'; ins.forEach(i => { i.type = show ? 'text' : 'password'; }); el.querySelector('span').textContent = tr(show ? 'Hide' : 'Show'); el.setAttribute('aria-pressed', String(show)); break; }
     case 'pwToggle': { const i = el.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; break; }
     case 'userNew': if (can('user.manage')) { ui.drawer = { id: '' }; ui.dfocus = true; render(); } break;
     case 'userEdit': if (can('user.manage')) { ui.drawer = { id }; ui.dfocus = true; render(); } break;
     case 'closeDrawer': ui.drawer = null; render(); break;
+    case 'aiOpen': if (aiOn()) { ui.drawer = { type: 'assist' }; ui.notifOpen = ui.profileOpen = false; ui.sub = null; render(); const i = $('#aiq'); if (i) i.focus(); } break;
+    case 'aiAsk': aiSend(id); break;
     case 'accDel': { if (!can('member.edit')) return; const [mid, fac] = id.split('|'), m = member(mid); if (!m) return; m.access = (m.access || []).filter(x => x !== fac); audit('Members', 'Access removed', m.name + ' \u00b7 ' + m.id + ' \u00b7 ' + fac, null, ['-access: ' + fac]); toast(fac + ' access removed.', 'info'); render(); break; }
     case 'door': ui.door = id; ui.kiosk = null; render(); break;
     case 'goAccess': ui.tab = 'members'; ui.mtab = 'access'; render(); window.scrollTo(0, 0); break;
@@ -2197,7 +2487,7 @@ document.addEventListener('click', ev => {
     case 'closeNav': closeNav(); break;
     case 'close': ui.modal = null; render(); break;
     case 'toggleBranch': ui.brOpen = !ui.brOpen; renderNav(); break;
-    case 'setBranch': if (S.role === 'admin') { S.viewBranch = id; Object.assign(ui, { brOpen: false, msel: {}, csel: {}, profile: null, rosterId: null, attId: null, drawer: null, modal: null, done: null, ob: freshOb() }); save(); closeNav(); render(); } break;
+    case 'setBranch': if (S.role === 'admin') { S.viewBranch = id; Object.assign(ui, { brOpen: false, ai: null, msel: {}, csel: {}, profile: null, rosterId: null, attId: null, drawer: null, modal: null, done: null, ob: freshOb() }); save(); closeNav(); render(); } break;
     case 'toggleNotif': ui.notifOpen = !ui.notifOpen; ui.notifShown = 5; ui.profileOpen = false; renderTop(); break;
     case 'toggleProfile': ui.sub = null; ui.profileOpen = !ui.profileOpen; ui.notifOpen = false; renderTop(); if (ui.profileOpen) { const mi = $('.menu .menu-item'); if (mi) mi.focus(); } break;
     case 'settings': ui.profileOpen = false; ui.sub = null; ui.settingsPage = true; ui.profile = null; ui.rosterId = null; ui.attId = null; ui.modal = null; ui.drawer = null; closeNav(); render(); window.scrollTo(0, 0); break;
@@ -2225,13 +2515,15 @@ document.addEventListener('click', ev => {
     case 'qbPick': ui.qb.mid = id; render(); break;
     case 'qbType': ui.qb.type = id; render(); break;
     case 'qbChange': ui.qb.mid = ''; ui.qb.q = ''; render(); { const q = $('#qbq'); if (q) q.focus(); } break;
-    case 'qbBook': {
+    case 'qbBook': case 'qbConfirm': {
       if (!can('booking.create')) return; const x = session(id), m = ui.qb && member(ui.qb.mid); if (!x || !m) break;
-      const r = qbReason(x, m); if (r) return toast(`${m.name}: ${r.toLowerCase()} for ${x.title}.`, 'err');
-      x.booked.push(m.id); ui.qb.count = (ui.qb.count || 0) + 1; toast(`${m.name} booked into ${x.title} (${x.booked.length}/${x.cap}).`); render(); break;
+      const r = qbReason(x, m); if (r) { if (ui.qb.ask) qbBack(); return toast(`${m.name}: ${r.toLowerCase()} for ${x.title}.`, 'err'); }
+      if (a === 'qbBook') { ui.qb.ask = x.id; ui.qb.top = ($('#qbSess') || {}).scrollTop || 0; render(); const c = $('#modalRoot [data-act=qbConfirm]'); if (c) c.focus(); break; }
+      x.booked.push(m.id); ui.qb.count = (ui.qb.count || 0) + 1; toast(`${m.name} booked into ${x.title} (${x.booked.length}/${x.cap}).`); qbBack(); break;
     }
+    case 'qbBack': qbBack(); break;
     case 'cardSide': ui.cardSide = id; render(); break;
-    case 'printInv': printArea('invoice'); break;
+    case 'printInv': printInvoice(); break;
     case 'printCards': printArea('cardsArea'); break;
     case 'logoutAsk': ui.profileOpen = false; ui.sub = null; openModal('logout'); break;
     case 'logout': S.me = ''; save(); ui.drawer = null; ui.signedOut = true; ui.sub = null; ui.profileOpen = ui.notifOpen = false; ui.modal = null; closeNav(); render(); break;
@@ -2260,6 +2552,8 @@ document.addEventListener('click', ev => {
     case 'cSelClear': ui.csel = {}; $('#cbody').innerHTML = classBody(); break;
     case 'cchip': ui.cchip = id; ui.cpage = 1; render(); break;
     case 'pview': ui.pview = id; render(); break;
+    case 'plOpen': { const o = ui.plopen || (ui.plopen = {}); if (o[id]) delete o[id]; else o[id] = true; render(); break; }
+    case 'plOpenAll': { const o = ui.plopen || (ui.plopen = {}), L = planList(), all = L.length && L.every(t => o[t.name]); L.forEach(t => { if (all) delete o[t.name]; else o[t.name] = true; }); render(); break; }
     case 'plSel': { const sel = plsel(); sel[id] = !sel[id]; if (!sel[id]) delete sel[id]; pgRefresh('plans'); break; }
     case 'plSelAll': { const sel = plsel(), pg = pgSlice('plans', planList()).list, all = pg.length && pg.every(t => sel[t.name]); pg.forEach(t => { if (all) delete sel[t.name]; else sel[t.name] = true; }); pgRefresh('plans'); break; }
     case 'plSelDelAsk': { if (!can('plan.manage')) return toast(RBAC.needAction('plan.manage'), 'err'); if (!plDeletable().length) return toast('None of the selected plans can be deleted.', 'err'); openModal('delPlans'); break; }
@@ -2269,7 +2563,7 @@ document.addEventListener('click', ev => {
     case 'cPer': ui.cper = +id; ui.cpage = 1; ui.cmenu = false; $('#cbody').innerHTML = classBody(); break;
     case 'cPg': { const per = ui.cper || 10, count = Math.max(1, Math.ceil(classList().length / per)); ui.cpage = id === 'first' ? 1 : id === 'prev' ? Math.max(1, (ui.cpage || 1) - 1) : id === 'next' ? Math.min(count, (ui.cpage || 1) + 1) : count; $('#cbody').innerHTML = classBody(); const t = $('#cbody'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); break; }
     case 'classEdit': { if (!can('class.manage')) return; const x = session(id); if (!x) return; const st = sStatus(x)[0]; if (st === 'CANCELLED_BY_CLUB' || st === 'COMPLETED') return toast('Only upcoming or in-progress classes can be edited.', 'info'); const bid = roomBranch(x.loc) || primaryBranch().id; ui.modal = null; ui.cf = { editId: x.id, branch: bid, title: x.title, type: x.type, coach: x.coach, date: x.date, endDate: x.date, start: x.time, end: sEnd(x), room: x.loc, cap: String(x.cap), recur: false, days: [1, 3, 5], weeks: '4', plans: (x.plans && x.plans.length ? x.plans : S.tiers.filter(t => tierAt(t, bid)).map(t => t.name)).slice() }; ui.drawer = { type: 'class' }; ui.dfocus = true; render(); break; }
-    case 'shiftXls': { if (!RBAC.tabAllowed(S.role, 'shift')) return; const name = 'shift-report_' + TODAY + '.xlsx'; downloadBlob(xlsxBook(shiftSheets()), name); audit('Payments', 'Report exported', 'Shift report to Excel \u00b7 ' + name); toast('Excel report downloaded: ' + name, 'ok'); break; }
+    case 'shiftXls': { if (!RBAC.tabAllowed(S.role, 'shift')) return; const name = 'shift-report_' + [...new Set(periodRange())].join('_') + '.xlsx'; downloadBlob(xlsxBook(shiftSheets()), name); audit('Payments', 'Report exported', 'Shift report to Excel \u00b7 ' + name); toast('Excel report downloaded: ' + name, 'ok'); break; }
     case 'repXls': { const inc = id === 'income'; if (inc ? !RBAC.tabAllowed(S.role, 'receipts') : !RBAC.tabAllowed(S.role, 'memreport')) return; const [a, b] = periodRange(), name = inc ? 'income-report_' + (can('receipts.all') ? a + '_to_' + b : TODAY) + '.xlsx' : 'member-report_' + TODAY + '.xlsx'; downloadBlob(xlsxBook(inc ? incomeSheets() : memReportSheets()), name); audit(inc ? 'Payments' : 'Members', 'Report exported', (inc ? 'Income' : 'Member') + ' report to Excel \u00b7 ' + name); toast('Excel report downloaded: ' + name, 'ok'); break; }
     case 'classNew': if (can('class.manage')) { ui.modal = null; ui.cf = applyClassSample(blankClass()); ui.drawer = { type: 'class' }; ui.dfocus = true; render(); } break;
     case 'cfType': ui.cf.type = id; if (id === 'Court') { const ok = S.tiers.filter(t => t.courts).map(t => t.name); ui.cf.plans = ui.cf.plans.filter(p => ok.includes(p)); if (!ui.cf.plans.length) ui.cf.plans = ok; ui.cf.cap = '4'; } rerenderDrawer(); break;
@@ -2298,7 +2592,7 @@ document.addEventListener('click', ev => {
     case 'msort': { const cur = ui.msort || { k: 'new', dir: -1 }; ui.msort = { k: id, dir: cur.k === id ? -cur.dir : 1 }; pgReset('members'); memRefresh(); break; }
     case 'memDelSelAsk': if (!can('member.delete')) return toast(RBAC.needAction('member.delete'), 'err'); if (memSelN()) openModal('delMembers', ''); break;
     case 'memDelSel': { if (!can('member.delete')) return; const sel = memSel(), ids = S.members.filter(x => sel[x.id]).map(x => x.id); if (!ids.length) { ui.modal = null; render(); return; } const gone = [...new Set(ids.concat(...ids.map(i => deps(i).map(k => k.id))))], names = S.members.filter(x => ids.includes(x.id)).map(x => x.name); S.members = S.members.filter(x => !gone.includes(x.id)); S.freezes = S.freezes.filter(f => !gone.includes(f.memberId)); S.sessions.forEach(x => { x.booked = x.booked.filter(b => !gone.includes(b)); gone.forEach(g => delete x.att[g]); }); purgeMembers(gone); ui.msel = {}; audit('Members', ids.length + ' members deleted', names.slice(0, 4).join(', ') + (names.length > 4 ? ' +' + (names.length - 4) : '') + (gone.length > ids.length ? ' \u00b7 +' + (gone.length - ids.length) + ' dependents' : ''), null, ids.map(i => '-member: ' + i)); toast(ids.length + ' member' + (ids.length === 1 ? '' : 's') + ' deleted.', 'info'); ui.modal = null; render(); break; }
-    case 'per': ui.rng = id; if (id === 'custom' && !ui.pfrom) { ui.pfrom = addDays(TODAY, -6); ui.pto = TODAY; } render(); break;
+    case 'per': ui.rng = id; if (id === 'custom' && !ui.pfrom) { ui.pfrom = addDays(TODAY, -6); ui.pto = TODAY; } pgReset('shift'); render(); break;
     case 'utab': ui.utab = id; render(); break;
     case 'uview': ui.uview = id; render(); break;
     case 'uSel': { const sel = usel(); sel[id] = !sel[id]; if (!sel[id]) delete sel[id]; $('#ubody').innerHTML = usersBody(); usSync(); const e = document.querySelector('#ubody [data-act="uSel"][data-id="' + id + '"] , #ubody input[data-act="uSel"][data-id="' + id + '"]'); if (e && e.focus) e.focus(); break; }
@@ -2324,6 +2618,7 @@ document.addEventListener('click', ev => {
       const ids = new Set(list.map(u => u.id)); S.users = S.users.filter(x => !ids.has(x.id)); ui.usel = {}; ui.modal = null; ui.drawer = null;
       notify('user', list.length + ' users deleted', list.map(u => u.name).join(', ')); toast(list.length + ' user' + (list.length === 1 ? '' : 's') + ' deleted.'); render(); break;
     }
+    case 'shSort': { const cur = shiftSort(); ui.shSort = { k: id, dir: cur.k === id ? -cur.dir : (id === 'at' || id === 'total' ? -1 : 1) }; pgReset('shift'); pgRefresh('shift'); break; }
     case 'asort': { const cur = ui.asort || { k: 'at', dir: -1 }; ui.asort = { k: id, dir: cur.k === id ? -cur.dir : (id === 'at' ? -1 : 1) }; pgReset('audit'); pgRefresh('audit'); break; }
     case 'pgMenu': { const k = el.dataset.k, st = pgState(k); st.menu = !st.menu; pgRefresh(k); break; }
     case 'pgPer': { const k = el.dataset.k, st = pgState(k); st.per = +id; st.page = 1; st.menu = false; pgRefresh(k); break; }
@@ -2379,17 +2674,6 @@ document.addEventListener('click', ev => {
       const i = $('#modalRoot .cat-modal input[name=name]'); if (i) i.focus(); break;
     }
     case 'catClose': $('#modalRoot').innerHTML = ''; break;
-    case 'promoApply': { const ob = ui.ob, inp = $('#promoCode'), code = (inp ? inp.value : '').trim().toUpperCase(); if (!ob) return;
-      if (!code) return toast('Enter a promo code.', 'err');
-      const p = S.promos.find(x => x.code.toUpperCase() === code);
-      if (!p) return toast('Promo code ' + code + ' was not found.', 'err');
-      if (!p.active) return toast(code + ' is inactive.', 'err');
-      if (p.start > TODAY) return toast(code + ' starts on ' + show(p.start) + '.', 'err');
-      if (p.end < TODAY) return toast(code + ' expired on ' + show(p.end) + '.', 'err');
-      if (p.limit != null && (p.used || 0) >= p.limit) return toast(code + ' has reached its usage limit.', 'err');
-      if (p.plans.length && !p.plans.includes(ob.plan)) return toast(code + ' is valid for ' + p.plans.join(' / ') + ' only.', 'err');
-      if (p.term !== 'any' && p.term !== ob.term) return toast(code + ' is valid for ' + p.term + ' billing only.', 'err');
-      ob.promo = p.id; ui.obErr = []; render(); toast(code + ' applied \u2014 ' + promoText(p) + '.', 'ok'); break; }
     case 'entNew': { if (!can('plan.manage')) return toast(RBAC.needAction('plan.manage'), 'err'); const row = el.closest('form').querySelector('.ent-add'); row.hidden = !row.hidden; if (!row.hidden) row.querySelector('input').focus(); break; }
     case 'entAdd': { if (!can('plan.manage')) return; const fm = el.closest('form'), inp = fm.querySelector('#entName'), name = inp.value.trim().replace(/\s+/g, ' ');
       if (!name) return err(fm, 'Enter an entitlement name.');
@@ -2465,6 +2749,7 @@ document.addEventListener('keydown', ev => {
   if (ui.profileOpen) { ui.profileOpen = false; renderTop(); const ab = $('.avatar-btn'); if (ab) ab.focus(); return; }
   if (ui.brOpen) { ui.brOpen = false; renderNav(); return; }
   if (ui.notifOpen) { ui.notifOpen = false; renderBell(); return; }
+  if (ui.modal && ui.modal.type === 'quick' && ui.qb && ui.qb.ask) { qbBack(); return; }
   if (ui.modal) { ui.modal = null; render(); return; }
   if (ui.drawer) { ui.drawer = null; render(); }
 });
@@ -2472,6 +2757,7 @@ document.addEventListener('keydown', ev => {
 document.addEventListener('submit', ev => {
   const f = ev.target.closest('form[data-form]'); if (!f) return;
   ev.preventDefault();
+  if (f.dataset.form === 'assist') { aiSend($('#aiq').value); return; }
   const k = (f.dataset.form === 'promo' && f.dataset.kind && f.dataset.kind !== 'code') ? 'disc' : f.dataset.form, E = f.elements;
   if (k === 'stHours') {
     if (!can('club.manage')) return;
@@ -2746,7 +3032,7 @@ function obInput(ev) {
   if (LIVE_FIELDS.has(f)) { ui.obErr = []; const s = $('#obSummary'); if (s) s.innerHTML = summaryHtml(); return ev.type === 'input'; }
   return false;
 }
-document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'bkq') ev.preventDefault(); if (ev.key === 'Enter' && ev.target.id === 'entName') { ev.preventDefault(); const b = ev.target.parentElement.querySelector('[data-act=entAdd]'); if (b) b.click(); return; } if (ev.key === 'Enter' && ev.target.id === 'promoCode') { ev.preventDefault(); const b = ev.target.parentElement.querySelector('[data-act=promoApply]'); if (b) b.click(); return; } if (ev.key === 'Enter' && ev.target.id === 'catName') { ev.preventDefault(); const b = ev.target.parentElement.querySelector('[data-act=catAdd]'); if (b) b.click(); } });
+document.addEventListener('keydown', ev => { if (ev.key === 'Enter' && ev.target.id === 'bkq') ev.preventDefault(); if (ev.key === 'Enter' && ev.target.id === 'entName') { ev.preventDefault(); const b = ev.target.parentElement.querySelector('[data-act=entAdd]'); if (b) b.click(); return; } if (ev.key === 'Enter' && ev.target.id === 'catName') { ev.preventDefault(); const b = ev.target.parentElement.querySelector('[data-act=catAdd]'); if (b) b.click(); } });
 document.addEventListener('input', ev => {
   if (ev.target.id === 'bkq') { ui.bkQ = ev.target.value; const s = ui.modal && ui.modal.type === 'book' ? session(ui.modal.id) : null; if (s && $('#bkList')) $('#bkList').innerHTML = bkRows(s); return; }
   if (ev.target.id === 'sbq') { ui.subQ = ev.target.value; const s = ui.modal && ui.modal.type === 'sub' ? session(ui.modal.id) : null; if (s && $('#sbList')) $('#sbList').innerHTML = subRows(s); return; }
@@ -2761,6 +3047,7 @@ document.addEventListener('input', ev => {
   if (ev.target.dataset.cf && ui.cf) { ui.cf[ev.target.dataset.cf] = ev.target.value; return; }
   if (ev.target.id === 'pq') { ui.pq = ev.target.value; pgReset('promos'); pgRefresh('promos'); return; }
   if (ev.target.id === 'plq') { ui.plq = ev.target.value; pgReset('plans'); pgRefresh('plans'); return; }
+  if (ev.target.id === 'shq') { ui.shq = ev.target.value; pgReset('shift'); pgRefresh('shift'); return; }
   if (ev.target.id === 'uq') { ui.uq = ev.target.value; pgReset('users'); pgRefresh('users'); return; }
   if (ev.target.id === 'atq') { ui.atq = ev.target.value; attRefresh(); return; }
   if (ev.target.id === 'rq') { ui.rq = ev.target.value; pgReset('roster'); rosRefresh(); return; }
@@ -2772,7 +3059,7 @@ document.addEventListener('change', ev => {
   const t = ev.target;
   if (t.name === 'unl' && t.closest('form[data-form=room]')) { const mi = t.closest('form').querySelector('input[name=max]'); mi.disabled = t.checked; if (t.checked) mi.value = ''; return; }
   if (t.id === 'roleSel') { setRole(t.value); return; }
-  if (t.id === 'pfrom' || t.id === 'pto') { if (t.value) { ui[t.id] = t.value; render(); } return; }
+  if (t.id === 'pfrom' || t.id === 'pto') { if (t.value) { ui[t.id] = t.value; pgReset('shift'); render(); } return; }
   if (t.id === 'xev' || t.id === 'xrs') { ui[t.id] = t.value; pgReset('access'); pgRefresh('access'); return; }
   if (t.name && t.name.startsWith('mode_') && t.closest('.ent-row')) { const row = t.closest('.ent-row'), on = t.value === 'limited', li = row.querySelector('input[type=number]'); li.disabled = !on; row.querySelector('select[name^=per_]').disabled = !on; if (on && !li.value) li.value = 2; return; }
   if (t.id === 'cancelCode') { ui.cancelCode = t.value; return; }
@@ -2784,8 +3071,11 @@ document.addEventListener('change', ev => {
   if (t.name === 'cat' && t.closest && t.closest('#catRow')) { t.closest('#catRow').classList.toggle('no-pm', t.value !== 'bank'); const h = $('#catHint'); if (h) h.textContent = catDesc(t.value); return; }
   if (t.id === 'ptype') { ui.ptype = t.value; pgReset('promos'); pgRefresh('promos'); return; }
   if (t.id === 'pstatus') { ui.pstatus = t.value; pgReset('promos'); pgRefresh('promos'); return; }
+  if (t.id === 'plfac') { ui.plfac = t.value; pgReset('plans'); render(); return; }
+  if (t.id === 'plsort') { ui.plsort = t.value; pgReset('plans'); render(); return; }
   if (t.id === 'plstatus') { ui.plstatus = t.value; pgReset('plans'); pgRefresh('plans'); return; }
   if (t.id === 'ustatus') { ui.ustatus = t.value; pgReset('users'); pgRefresh('users'); return; }
+  if (t.id === 'shmethod' || t.id === 'shstatus') { ui[t.id === 'shmethod' ? 'shMethod' : 'shStatus'] = t.value; pgReset('shift'); pgRefresh('shift'); return; }
   if (t.id === 'urole') { ui.urole = t.value; pgReset('users'); pgRefresh('users'); return; }
   if (t.dataset.accentCustom !== undefined) { prefs.customAccent = t.value; prefs.accent = 'custom'; savePrefs(); applyTheme(); render(); return; }
   if (t.dataset.pref) { prefs[t.dataset.pref] = t.value; savePrefs(); applyTheme(); render(); return; }
