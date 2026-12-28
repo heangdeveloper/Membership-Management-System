@@ -17,9 +17,9 @@ const BASE_VISITS_TODAY = 96;
 
 function seedState() {
   const tiers = [
-    { name: 'Silver',      monthly: 35, yearly: 350, freezeMax: 14, maxDeps: 0, courts: false, perks: ['Gym floor & locker rooms', 'Group classes', 'Individual membership'] },
-    { name: 'Gold Family', monthly: 55, yearly: 550, freezeMax: 30, maxDeps: 3, courts: true,  perks: ['Everything in Silver', 'Swimming pool', 'Tennis court booking', 'Up to 3 dependents'] },
-    { name: 'Platinum',    monthly: 85, yearly: 850, freezeMax: 60, maxDeps: 4, courts: true,  perks: ['Everything in Gold', 'Priority court slots', 'Guest passes', 'Up to 4 dependents'] }
+    { name: 'Silver',      created: addDays(TODAY, -380), monthly: 35, yearly: 350, joiningFee: 10, durationDays: 30, isFamily: false, freezeMax: 14, maxDeps: 0, courts: false, perks: ['Gym floor & locker rooms', 'Group classes', 'Individual membership'] },
+    { name: 'Gold Family', created: addDays(TODAY, -350), monthly: 55, yearly: 550, joiningFee: 15, durationDays: 30, isFamily: true, freezeMax: 30, maxDeps: 3, courts: true,  perks: ['Everything in Silver', 'Swimming pool', 'Tennis court booking', 'Up to 3 dependents'] },
+    { name: 'Platinum',    created: addDays(TODAY, -300), monthly: 85, yearly: 850, joiningFee: 20, durationDays: 30, isFamily: true, freezeMax: 60, maxDeps: 4, courts: true,  perks: ['Everything in Gold', 'Priority court slots', 'Guest passes', 'Up to 4 dependents'] }
   ];
   const ENT = {
     'Silver': { free: { mode: 'included' }, machines: { mode: 'addon' }, sauna: { mode: 'none' }, pool: { mode: 'none' }, courts: { mode: 'limited', limit: 2, per: 'month', note: 'Quota' }, recovery: { mode: 'none' } },
@@ -224,14 +224,16 @@ function seedState() {
   const branches = [
     { id: 'B-1', name: 'Main Club - Phnom Penh', address: '#45, Street 315, Tuek Thla, Sen Sok, Phnom Penh', phone: '023 900 100', open: true, primary: true, wd: ['06:00', '21:00'], we: ['07:00', '20:00'], khqr: 'KHQR-0051234',
       rooms: [
-        { id: 'R-1', name: 'Gym floor', type: 'Gym', max: 80, state: 'active' }, { id: 'R-2', name: 'Swimming pool', type: 'Pool', max: 40, state: 'active' },
-        { id: 'R-3', name: 'Tennis court 1', type: 'Court', max: 4, state: 'active' }, { id: 'R-4', name: 'Tennis court 2', type: 'Court', max: 4, state: 'active' },
-        { id: 'R-5', name: 'Studio A', type: 'Studio', max: 25, state: 'active' }, { id: 'R-6', name: 'Studio B', type: 'Studio', max: 20, state: 'maintenance' }
+        { id: 'R-1', name: 'Gym floor', type: 'Gym', max: 80, state: 'active', created: addDays(TODAY, -380) }, { id: 'R-2', name: 'Swimming pool', type: 'Pool', max: 40, state: 'active', created: addDays(TODAY, -380) },
+        { id: 'R-3', name: 'Tennis court 1', type: 'Court', max: 4, state: 'active', created: addDays(TODAY, -350) }, { id: 'R-4', name: 'Tennis court 2', type: 'Court', max: 4, state: 'active', created: addDays(TODAY, -350) },
+        { id: 'R-5', name: 'Studio A', type: 'Studio', max: 25, state: 'active', created: addDays(TODAY, -300) }, { id: 'R-6', name: 'Studio B', type: 'Studio', max: 20, state: 'maintenance', created: addDays(TODAY, -300) }
       ] },
     { id: 'B-2', name: 'Branch Club - Battambang', address: 'National Road 5, Svay Pao, Battambang', phone: '053 730 200', open: true, primary: false, wd: ['06:00', '20:00'], we: ['07:00', '19:00'], khqr: 'KHQR-0057788',
       rooms: [
-        { id: 'R-7', name: 'Gym', type: 'Gym', max: null, state: 'active' }, { id: 'R-8', name: 'Steam room', type: 'Other', max: 10, state: 'active' }
-      ] }
+        { id: 'R-7', name: 'Gym', type: 'Gym', max: null, state: 'active', created: addDays(TODAY, -200) }, { id: 'R-8', name: 'Steam room', type: 'Other', max: 10, state: 'active', created: addDays(TODAY, -200) }
+      ] },
+    { id: 'B-3', name: 'Branch Club - Siem Reap', address: 'Sivutha Boulevard, Svay Dangkum, Siem Reap', phone: '063 964 300', open: false, primary: false, wd: ['07:00', '20:00'], we: ['08:00', '18:00'], khqr: '',
+      rooms: [] }
   ];
   const A = (id, m, actor, role, cat, title, body, diff) => ({ id: 'A' + id, at: ago(m), actor, role, cat, title, body, diff });
   const audit = [
@@ -251,5 +253,5 @@ function seedState() {
     A(1, 7000, 'Sreymom Ek', 'admin', 'Access', 'User disabled', 'Rattana Chea · Front Desk')
   ];
   return { role: 'desk', sampleV: SAMPLE_V, accessSeedV: 2, overrides, users, club, audit, branches, tiers, settings, promos, members, receipts, sessions, freezes, visits, notifs,
-           seq: { override: 5, session: 41, audit: 100, branch: 3, room: 9, user: 9, member: 1031, card: 480131, receipt: 7016, freeze: 104, promo: 7, notif: 13, visit: 11 } };
+           seq: { override: 5, session: 41, audit: 100, branch: 4, room: 9, user: 9, member: 1031, card: 480131, receipt: 7016, freeze: 104, promo: 7, notif: 13, visit: 11 } };
 }

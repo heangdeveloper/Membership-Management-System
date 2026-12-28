@@ -40,6 +40,8 @@ const IC = {
 };
 IC.qrcode = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/>';
 IC.bank = '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/>';
+IC.dollar = '<path d="M12 4v16"/><path d="M16 8.5C16 7 14.2 6 12 6S8 7 8 8.7c0 3.4 8 1.6 8 5.3 0 1.7-1.8 3-4 3s-4-1.1-4-2.7"/>';
+IC.trend = '<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>';
 IC.cash = '<rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 10v.01M18 14v.01"/>';
 const ico = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${IC[n] || ''}</svg>`;
 window.APP_ICON = n => IC[n] ? ico(n) : '';
@@ -227,6 +229,14 @@ const memBranch = m => main(m).branch || primaryBranch().id;
 const deps = id => S.members.filter(m => m.parentId === id);
 const session = id => S.sessions.find(s => s.id === id);
 const status = m => { const e = main(m); return e.suspended ? 'SUSPENDED' : e.frozen ? 'FROZEN' : (e.expiry < TODAY ? 'EXPIRED' : 'ACTIVE'); };
+/* Plan fields: joining fee (one-off, new members), duration in days of one monthly payment (yearly = 365), family seats. */
+const joinFee = t => Math.max(0, +(t && t.joiningFee) || 0);
+const termDays = (t, term) => term === 'Yearly' ? 365 : Math.max(1, Math.floor(+(t && t.durationDays)) || 30);
+const isFamilyPlan = t => !!t && (t.isFamily != null ? !!t.isFamily : (t.maxDeps || 0) > 0);
+/* Billing cycle a plan is sold on: MONTHLY, YEARLY, or BOTH (older plans). */
+const planCycles = t => { const c = (t && t.billingCycle) || 'BOTH'; return c === 'MONTHLY' ? ['Monthly'] : c === 'YEARLY' ? ['Yearly'] : ['Monthly', 'Yearly']; };
+const CYCLE_OPTS = [['MONTHLY', 'Monthly'], ['YEARLY', 'Yearly'], ['BOTH', 'Monthly & yearly']];
+const cycleLabel = t => (CYCLE_OPTS.find(x => x[0] === ((t && t.billingCycle) || 'BOTH')) || CYCLE_OPTS[2])[1];
 const price = (t, term) => tier(t)[term === 'Yearly' ? 'yearly' : 'monthly'];
 const can = a => RBAC.can(S.role, a);
 const isToday = iso => iso.slice(0, 10) === TODAY || fmtISO(new Date(iso)) === TODAY;
@@ -446,9 +456,10 @@ function quote(ob) {
   }
   const vd = ob.mode === 'new' ? ob.deps.filter(x => x.nm.trim()) : [];
   const cards = ob.mode === 'new' ? 1 + vd.filter(depEntry).length : 0, cardFee = cards * S.settings.cardFee;
-  const total = round2(Math.max(0, after - ext) + cardFee);
+  const joinF = ob.mode === 'new' ? joinFee(t) : 0;
+  const total = round2(Math.max(0, after - ext) + cardFee + joinF);
   const change = ob.method === 'Cash' && ob.tendered !== '' ? round2(+ob.tendered - total) : null;
-  return { base, promo, pr, ext, extLabel, extId, cards, cardFee, total, change, errors, t };
+  return { base, promo, pr, ext, extLabel, extId, cards, cardFee, joinF, total, change, errors, t };
 }
 function summaryHtml() {
   const ob = ui.ob, q = quote(ob), errs = [...q.errors, ...ui.obErr.filter(e => !q.errors.includes(e))];
@@ -456,6 +467,7 @@ function summaryHtml() {
     <div class="line"><span>${esc(ob.plan)} ${ob.term.toLowerCase()} plan</span><span>${money(q.base)}</span></div>
     ${q.promo ? `<div class="line neg"><span>Promo <span class="promo-chip">${esc(q.pr.code)}</span></span><span>−${money(q.promo)}</span></div>` : ''}
     ${q.ext ? `<div class="line neg"><span>${esc(q.extLabel)}</span><span>−${money(q.ext)}</span></div>` : ''}
+    ${q.joinF ? `<div class="line sub"><span>Joining fee</span><span>${money(q.joinF)}</span></div>` : ''}
     ${q.cards ? `<div class="line sub"><span>Club Access Card × ${q.cards} (${money(S.settings.cardFee)} each)</span><span>${money(q.cardFee)}</span></div>` : ''}
     <div class="line total"><span>Total due</span><span>${money(q.total)}</span></div>
     ${q.change !== null ? `<div class="line ${q.change < 0 ? '' : 'sub'}"><span>${q.change < 0 ? 'Short by' : 'Change due'}</span><span>${money(Math.abs(q.change))}</span></div>` : ''}
@@ -504,6 +516,7 @@ function depSection(ob, t) {
 }
 function tabOnboarding() {
   if (ui.done) return successView();
+  { const o2 = ui.ob, t2 = tier(o2.plan); if (t2 && !planCycles(t2).includes(o2.term)) o2.term = planCycles(t2)[0]; }
   { const o = ui.ob; if (!o.branch || !S.branches.some(b => b.id === o.branch) || (homeBranch() && o.branch !== homeBranch())) o.branch = myBranch() || primaryBranch().id; if (o.mode === 'new') { const av = S.tiers.filter(x => tierAt(x, o.branch) && planOn(x)); if (av.length && !av.some(x => x.name === o.plan)) { o.plan = av[0].name; o.deps = o.deps.slice(0, av[0].maxDeps); } } }
   const ob = ui.ob, t = tier(ob.plan), renew = ob.mode === 'renew', promos = applicablePromos(ob.plan, ob.term); if (!discOk(S.settings.extDiscounts.find(x => x.id === ob.disc) || { type: 'none' }, ob.plan, ob.method, ob.term)) ob.disc = 'none';
   const heads = MEMS().filter(m => !m.parentId);
@@ -518,7 +531,7 @@ function tabOnboarding() {
       <div class="two"><label><span class="lb">Email or Telegram<span class="hint">Optional</span></span><input type="text" data-ob="contact" value="${esc(ob.contact)}" placeholder="name@email.com or @username" autocomplete="off" inputmode="email"></label><label><span class="lb">ID number<span class="hint">Optional</span></span><input type="text" data-ob="idNo" value="${esc(ob.idNo)}" placeholder="National ID or passport no." autocomplete="off"></label></div><div class="two"><label><span class="lb">Branch *</span><select data-ob="branch">${branchOpts(ob.branch)}</select></label></div></div>${depSection(ob, t)}`}</div>
     <div class="card pad ob-card"><div class="step"><b>2</b>Plan, promo &amp; payment</div>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Membership plan</h4>
-      <div class="seg ob-term" role="radiogroup" aria-label="Billing">${['Monthly', 'Yearly'].map(v => `<label><input type="radio" name="term" data-ob="term" value="${v}" ${ob.term === v ? 'checked' : ''}>${v}</label>`).join('')}</div></div>
+      <div class="seg ob-term" role="radiogroup" aria-label="Billing">${planCycles(t).map(v => `<label><input type="radio" name="term" data-ob="term" value="${v}" ${ob.term === v ? 'checked' : ''}>${v}</label>`).join('')}</div></div>
       <div class="plan-pick" role="radiogroup" aria-label="Plan">${(renew ? S.tiers.filter(x => planOn(x) || x.name === ob.plan) : S.tiers.filter(x => tierAt(x, ob.branch) && planOn(x))).map(x => `<label><input type="radio" name="plan" data-ob="plan" value="${esc(x.name)}" ${ob.plan === x.name ? 'checked' : ''}><b>${esc(x.name)}</b><span class="muted sm">${money(ob.term === 'Yearly' ? x.yearly : x.monthly)} / ${ob.term === 'Yearly' ? 'year' : 'month'}</span><span class="sm">${x.maxDeps ? `Up to ${x.maxDeps} dependents` : 'Individual'}</span>${entList(x)}</label>`).join('') || '<p class="muted sm">No plan is available at this branch yet. Add one in Plans &amp; promos.</p>'}</div></section>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Promo &amp; discount</h4></div>
       <div class="ob-fields two"><label><span class="lb">Plan promo</span><select data-ob="promo"><option value="">No promo</option>${opts(promos.map(p => [p.id, `${p.code} · ${p.name} (${promoText(p)})`]), ob.promo)}</select>${promos.length ? '' : '<span class="hint">No active promo for this plan and billing period.</span>'}</label>
@@ -552,6 +565,7 @@ function receiptHtml(r) {
   return `<div class="line"><span>${esc(r.tier)} ${r.term.toLowerCase()} plan</span><span>${money(r.base)}</span></div>
     ${r.promo ? `<div class="line neg"><span>Promo <span class="promo-chip">${esc(r.promoCode)}</span></span><span>−${money(r.promo)}</span></div>` : ''}
     ${r.ext ? `<div class="line neg"><span>${esc(r.extLabel)}</span><span>−${money(r.ext)}</span></div>` : ''}
+    ${r.joinFee ? `<div class="line sub"><span>Joining fee</span><span>${money(r.joinFee)}</span></div>` : ''}
     ${r.cardFee ? `<div class="line sub"><span>Club Access Card × ${n}</span><span>${money(r.cardFee)}</span></div>` : ''}
     <div class="line total"><span>Total paid · ${r.method}</span><span>${money(r.total)}</span></div>
     <p class="muted sm">${r.id} · ${esc(m ? m.name : r.memberId)} · ${r.kind} · ${show(r.date)} ${showT(r.at)} · ${esc(r.by)}</p>`;
@@ -565,7 +579,7 @@ function invoiceHtml(r) {
   const riel = usd => Math.round(usd * fx / 100) * 100;
   const khr = v => Number(v).toLocaleString('en-US') + ' \u17db';
   const row = (d, q, p, dc, amt) => `<tr><td>${d}</td><td class="r">${q}</td><td class="r">${p}</td><td class="r">${dc}</td><td class="r">${amt}</td></tr>`;
-  const sub = r.base + (r.cardFee || 0), disc = (r.promo || 0) + (r.ext || 0);
+  const sub = r.base + (r.cardFee || 0) + (r.joinFee || 0), disc = (r.promo || 0) + (r.ext || 0);
   /* Discount cell: the amount taken off plus the figure the front desk picked (percent or fixed) */
   const pr = r.promoCode ? (S.promos || []).find(p => p.code === r.promoCode) : null, ex = r.extId ? ((S.settings.extDiscounts || []).find(d => d.id === r.extId)) : null;
   const pick = (amt, def, label) => {
@@ -594,6 +608,7 @@ function invoiceHtml(r) {
     </dl>
     <table class="inv-t"><thead><tr><th>${L('Description', '\u1794\u179a\u17b7\u1799\u17b6\u1799')}</th><th class="r">${L('Qty', '\u1785\u17c6\u1793\u17bd\u1793')}</th><th class="r">${L('Price', '\u178f\u1798\u17d2\u179b\u17c3')}</th><th class="r">${L('Discount', '\u1794\u1789\u17d2\u1785\u17bb\u17c7\u178f\u1798\u17d2\u179b\u17c3')}</th><th class="r">${L('Amount', '\u1791\u17b9\u1780\u1794\u17d2\u179a\u17b6\u1780\u17cb')}</th></tr></thead><tbody>
       ${row(esc(r.tier) + ' membership \u00b7 ' + esc(r.term), 1, money(r.base), dcell, money(r.base - disc))}
+      ${r.joinFee ? row('Joining fee', 1, money(r.joinFee), '\u2014', money(r.joinFee)) : ''}
       ${n ? row('Club Access Card', n, money(S.settings.cardFee), '\u2014', money(r.cardFee)) : ''}
     </tbody></table>
     <div class="im-tot">
@@ -644,15 +659,15 @@ function completeCheckout() {
   ui.obErr = errs; if (errs.length) { $('#obSummary').innerHTML = summaryHtml(); return; }
   let m, prevTier = null, prevState = null; const cardIds = [];
   if (ob.mode === 'new') {
-    m = { id: 'M-' + (S.seq.member++), name: ob.name.trim(), phone: ob.phone.trim(), ...parseContact(ob.contact), idNo: ob.idNo.trim(), tier: ob.plan, term: ob.term, branch: ob.branch, card: 'RSC-' + (S.seq.card++), expiry: addDays(TODAY, ob.term === 'Yearly' ? 365 : 30), frozen: false, frozenUntil: null, joined: TODAY, parentId: null, rel: null, photo: ob.photo, inside: false, lastIn: null };
+    m = { id: 'M-' + (S.seq.member++), name: ob.name.trim(), phone: ob.phone.trim(), ...parseContact(ob.contact), idNo: ob.idNo.trim(), tier: ob.plan, term: ob.term, branch: ob.branch, card: 'RSC-' + (S.seq.card++), expiry: addDays(TODAY, termDays(tier(ob.plan), ob.term)), frozen: false, frozenUntil: null, joined: TODAY, parentId: null, rel: null, photo: ob.photo, inside: false, lastIn: null };
     S.members.push(m); cardIds.push(m.id);
     ob.deps.filter(d => d.nm.trim()).forEach(d => { const ent = depEntry(d), ad = depAdult(d); const dm = { id: 'M-' + (S.seq.member++), name: d.nm.trim(), phone: ad && d.phone ? d.phone.trim() : '\u2014', dob: d.dob || '', minor: !ad, entry: ent, tier: ob.plan, term: ob.term, branch: ob.branch, card: ent ? 'RSC-' + (S.seq.card++) : '', expiry: m.expiry, frozen: false, frozenUntil: null, joined: TODAY, parentId: m.id, rel: d.rel, photo: d.photo || null, inside: false, lastIn: null }; S.members.push(dm); if (ent) cardIds.push(dm.id); });
   } else {
     m = member(ob.member); const base = m.expiry > TODAY ? m.expiry : TODAY; prevTier = m.tier; prevState = { expiry: m.expiry, tier: m.tier, term: m.term };
-    Object.assign(m, { tier: ob.plan, term: ob.term, expiry: addDays(base, ob.term === 'Yearly' ? 365 : 30), frozen: false, frozenUntil: null });
+    Object.assign(m, { tier: ob.plan, term: ob.term, expiry: addDays(base, termDays(tier(ob.plan), ob.term)), frozen: false, frozenUntil: null });
     deps(m.id).forEach(d => { d.tier = ob.plan; d.term = ob.term; d.expiry = m.expiry; }); cardIds.push(m.id);
   }
-  const r = { id: 'R-' + (S.seq.receipt++), memberId: m.id, branch: memBranch(m), tier: ob.plan, term: ob.term, base: q.base, promoCode: q.pr ? q.pr.code : null, promo: q.promo, extLabel: q.extLabel, extId: q.ext > 0 ? q.extId : null, ext: q.ext, cardFee: q.cardFee,
+  const r = { id: 'R-' + (S.seq.receipt++), memberId: m.id, branch: memBranch(m), tier: ob.plan, term: ob.term, base: q.base, promoCode: q.pr ? q.pr.code : null, promo: q.promo, extLabel: q.extLabel, extId: q.ext > 0 ? q.extId : null, ext: q.ext, cardFee: q.cardFee, joinFee: q.joinF,
               total: q.total, method: ob.method, by: RBAC.ROLES[S.role].user, at: new Date().toISOString(), date: TODAY, kind: ob.mode === 'new' ? 'New member' : 'Renewal', prev: prevState };
   S.receipts.push(r); if (q.pr) q.pr.used = (q.pr.used || 0) + 1;
   notify('payment', 'Payment received', `${r.id} · ${m.name} · ${money(r.total)} via ${r.method}`, memBranch(m));
@@ -755,12 +770,13 @@ function stackedChart(title, sub, B, series, fmt) {
 }
 const DN_COL = ['#94A3B8', 'var(--accent)', '#7C3AED', '#0F766E', '#C2410C', '#DC2626'];
 /* Donut chart of [name, value] rows: centre total, legend with counts and shares */
-function donut(rows, unit) {
+function donut(rows, unit, o = {}) {
+  const COL = o.cols || DN_COL, fmt = o.fmt || (v => v);
   const tot = rows.reduce((q, r) => q + r[1], 0), R_ = 44, C = 2 * Math.PI * R_, gap = rows.filter(r => r[1] > 0).length > 1 ? 2.5 : 0;
   let cum = 0;
-  const segs = rows.map((r, i) => { const frac = tot ? r[1] / tot : 0, len = Math.max(0, frac * C - gap), off = cum; cum += frac * C; return r[1] ? `<circle class="dn-seg" cx="60" cy="60" r="${R_}" fill="none" stroke="${DN_COL[i % DN_COL.length]}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off - gap / 2).toFixed(2)}" style="--dn-c:${C.toFixed(2)};animation-delay:${i * 120}ms"><title>${esc(r[0])}: ${r[1]} (${Math.round(r[1] / tot * 100)}%)</title></circle>` : ''; }).join('');
-  const legend = rows.map((r, i) => `<li><i style="background:${DN_COL[i % DN_COL.length]}"></i><span>${esc(r[0])}</span><b>${r[1]}</b><em>${tot ? Math.round(r[1] / tot * 100) : 0}%</em></li>`).join('');
-  return `<div class="dn"><div class="dn-ch"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(unit)} by plan"><circle cx="60" cy="60" r="${R_}" fill="none" class="dn-bg" stroke-width="14"/><g transform="rotate(-90 60 60)">${segs}</g></svg><div class="dn-c"><b>${tot}</b><span>Total ${esc(unit)}</span></div></div><ul class="dn-lg">${legend}</ul></div>`;
+  const segs = rows.map((r, i) => { const frac = tot ? r[1] / tot : 0, len = Math.max(0, frac * C - gap), off = cum; cum += frac * C; return r[1] ? `<circle class="dn-seg" cx="60" cy="60" r="${R_}" fill="none" stroke="${COL[i % COL.length]}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(C - len).toFixed(2)}" stroke-dashoffset="${(-off - gap / 2).toFixed(2)}" style="--dn-c:${C.toFixed(2)};animation-delay:${i * 120}ms"><title>${esc(r[0])}: ${esc(String(fmt(r[1])))} (${Math.round(r[1] / tot * 100)}%)</title></circle>` : ''; }).join('');
+  const legend = rows.map((r, i) => `<li><i style="background:${COL[i % COL.length]}"></i><span>${esc(r[0])}</span><b>${esc(String(fmt(r[1])))}</b><em>${tot ? Math.round(r[1] / tot * 100) : 0}%</em></li>`).join('');
+  return `<div class="dn"><div class="dn-ch"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(o.aria || unit + ' by plan')}"><circle cx="60" cy="60" r="${R_}" fill="none" class="dn-bg" stroke-width="14"/><g transform="rotate(-90 60 60)">${segs}</g></svg><div class="dn-c"><b>${esc(String(fmt(tot)))}</b><span>${esc(o.label || 'Total ' + unit)}</span></div></div><ul class="dn-lg">${legend}</ul></div>`;
 }
 function dashCharts(withIncome) {
   const [a, b] = periodRange(), B = dashBuckets(a, b), sub = show(a) + (a !== b ? ' \u2013 ' + show(b) : '') + ' \u00b7 ' + (B.weekly ? 'per week' : 'per day');
@@ -770,7 +786,7 @@ function dashCharts(withIncome) {
   const all = MEMS(), mains = all.filter(m => !m.parentId), mxp = Math.max(1, ...S.tiers.map(t => all.filter(m => main(m).tier === t.name).length));
   const plan = `<section class="ir-c"><div class="ir-ch"><div><h3>Members by plan</h3><small>${all.length} members</small></div></div><div class="ir-cb">${donut(S.tiers.map(t => [t.name, all.filter(m => main(m).tier === t.name).length]), 'members')}</div></section>`;
   const due = [0, 1, 2, 3, 4, 5].map(i => mains.filter(m => m.expiry.slice(0, 7) === mkey(i)).length);
-  const ren = `<section class="ir-c"><div class="ir-ch"><div><h3>Renewals due</h3><small>Primary memberships expiring in the next 6 months</small></div></div><div class="ir-cb">${bars(due, [0, 1, 2, 3, 4, 5].map(mshort), 0, v => String(v))}</div></section>`;
+  const ren = `<section class="ir-c"><div class="ir-ch"><div><h3>Renewals due</h3><small>Primary memberships expiring in the next 6 months</small></div></div><div class="ir-cb">${areaChart(due, [0, 1, 2, 3, 4, 5].map(mshort), v => String(v), 'renewals')}</div></section>`;
   return `<div class="ir-g73">${c1}${plan}</div><div class="ir-g2 even">${c2}${ren}</div>`;
 }
 /* ---------- coach dashboard: KPI cards, charts and tables for the coach's own classes ---------- */
@@ -821,12 +837,21 @@ function tabDashboard() {
 
 /* ---------- members ---------- */
 function freezePanel() {
-  const pend = FRZ().filter(f => f.status === 'PENDING').sort((x, y) => x.at.localeCompare(y.at));
-  const queue = `<section class="card" style="margin-bottom:16px"><div class="pad"><h3>Pending approval ${pend.length ? `<span class="chip">${pend.length}</span>` : ''}</h3>
-    <p class="muted sm">${can('freeze.approve') ? 'Every freeze request needs Admin approval before it is listed below. Tier limits: ' + S.tiers.map(t => `${t.name} ${t.freezeMax}d`).join(' \u00b7 ') : 'Submit requests from a member profile. Only Admin can approve or reject; approved requests are listed below.'}</p></div>
-    <div class="list" style="padding:0 18px 12px">${pend.map(f => { const m = member(f.memberId), t = tier(main(m).tier);
-      return `<div><span><b>${f.id} \u00b7 ${esc(m.name)}</b><br><span class="muted sm">${f.days} days from ${show(f.start)} (${t.name} limit ${t.freezeMax}d) \u00b7 ${esc(f.reason)} \u00b7 requested by ${esc(f.by)} on ${auditDate(f.at)} ${auditTime(f.at)}</span></span><span class="row-actions">${badge(f.status)}${gate('freeze.approve', ia('fzApprove', f.id, 'check', 'Approve freeze ' + f.id, 'ok'))}${gate('freeze.approve', ia('fzReject', f.id, 'x', 'Reject freeze ' + f.id, 'dng'))}</span></div>`; }).join('') || '<div class="muted">No requests waiting for approval.</div>'}</div></section>`;
+  const queue = freezePending();
   return queue + `<div id="fzdone">${freezeDone()}</div>`;
+}
+const freezeAllPending = () => FRZ().filter(f => f.status === 'PENDING').sort((x, y) => x.at.localeCompare(y.at));
+const freezePendList = () => { const q = (ui.fpq || '').trim().toLowerCase(); return freezeAllPending().filter(f => { if (!q) return true; const m = member(f.memberId); return (f.id + ' ' + (m ? m.name : '') + ' ' + f.memberId + ' ' + f.reason + ' ' + f.by).toLowerCase().includes(q); }); };
+function freezePendBody() {
+  const pg = pgSlice('fzpend', freezePendList()), canA = can('freeze.approve');
+  const rows = pg.list.map(f => { const m = member(f.memberId) || { name: f.memberId, tier: '' }, t = m.tier ? tier(main(m).tier) : null, over = t && f.days > t.freezeMax;
+    return '<tr><td class="b nowrap">' + f.id + '</td><td><div class="b">' + esc(m.name) + '</div><div class="muted sm">' + (t ? esc(t.name) + ' \u00b7 ' : '') + f.memberId + '</div></td><td class="nowrap">' + show(f.start) + '<div class="muted sm">to ' + show(addDays(f.start, f.days)) + '</div></td><td>' + f.days + ' days' + (t ? '<div class="muted sm' + (over ? ' fz-over' : '') + '">limit ' + t.freezeMax + 'd</div>' : '') + '</td><td>' + esc(f.reason) + '</td><td><div class="b">' + esc(f.by) + '</div><div class="muted sm">' + auditDate(f.at) + ' ' + auditTime(f.at) + '</div></td><td>' + badge(f.status) + '</td><td class="cs-ta"><span class="row-actions">' + gate('freeze.approve', ia('fzApprove', f.id, 'check', 'Approve freeze ' + f.id, 'ok')) + gate('freeze.approve', ia('fzReject', f.id, 'x', 'Reject freeze ' + f.id, 'dng')) + '</span></td></tr>'; }).join('') || '<tr><td colspan="8" class="empty">' + (ui.fpq ? 'No pending requests match your search.' : 'No requests waiting for approval.') + '</td></tr>';
+  return '<div class="table-wrap"><table class="al-table"><thead><tr><th>Request</th><th>Member</th><th>Freeze period</th><th>Days</th><th>Reason</th><th>Requested by</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>' + pgFoot('fzpend');
+}
+function freezePending() {
+  const n = freezeAllPending().length;
+  return '<section class="card" style="margin-bottom:16px"><div class="pad"><h3>Pending approval ' + (n ? '<span class="chip">' + n + '</span>' : '') + '</h3><p class="muted sm">' + (can('freeze.approve') ? 'Every freeze request needs Admin approval before it is listed below. Tier limits: ' + S.tiers.map(t => t.name + ' ' + t.freezeMax + 'd').join(' \u00b7 ') : 'Submit requests from a member profile. Only Admin can approve or reject; approved requests are listed below.') + '</p></div>' +
+    '<div class="toolbar"><input type="search" id="fpq" placeholder="Search request, member, reason or requester" aria-label="Search pending requests" value="' + esc(ui.fpq || '') + '"></div><div id="fzpbody">' + freezePendBody() + '</div></section>';
 }
 const freezeAllApproved = () => FRZ().filter(f => f.status === 'APPROVED');
 const freezeApproved = () => { const q = (ui.fq || '').trim().toLowerCase(); return freezeAllApproved().filter(f => { if (!q) return true; const m = member(f.memberId); return (f.id + ' ' + (m ? m.name : '') + ' ' + f.memberId + ' ' + f.reason + ' ' + f.by + ' ' + (f.approvedBy || '')).toLowerCase().includes(q); }).sort((x, y) => (y.approvedAt || y.at).localeCompare(x.approvedAt || x.at)); };
@@ -1136,8 +1161,8 @@ function pagerHtml(o) {
 function pgState(k) { ui.pgs = ui.pgs || {}; return ui.pgs[k] || (ui.pgs[k] = { page: 1, per: k === 'shift' ? 5 : 10, menu: false }); }
 function pgSlice(k, all) { const st = pgState(k), count = Math.max(1, Math.ceil(all.length / st.per)); st.page = Math.min(Math.max(1, st.page), count); const from = (st.page - 1) * st.per; return { st, count, from, list: all.slice(from, from + st.per) }; }
 const pgReset = k => { pgState(k).page = 1; };
-const PG_NOUN = { roster: 'member', members: 'member', users: 'user', promos: 'item', plans: 'plan', audit: 'event', access: 'event', freeze: 'request', shift: 'receipt' };
-const pgList = k => k === 'shift' ? shiftList() : k === 'roster' ? rosterList(session(ui.rosterId) || { booked: [], att: {} }) : k === 'members' ? memList() : k === 'users' ? userList() : k === 'promos' ? promoList() : k === 'plans' ? planList() : k === 'access' ? accessList() : k === 'freeze' ? freezeApproved() : auditSorted(auditList());
+const PG_NOUN = { roster: 'member', members: 'member', users: 'user', promos: 'item', plans: 'plan', audit: 'event', access: 'event', freeze: 'request', fzpend: 'request', branches: 'branch', rooms: 'room', shift: 'receipt' };
+const pgList = k => k === 'shift' ? shiftList() : k === 'roster' ? rosterList(session(ui.rosterId) || { booked: [], att: {} }) : k === 'members' ? memList() : k === 'users' ? userList() : k === 'promos' ? promoList() : k === 'plans' ? planList() : k === 'access' ? accessList() : k === 'freeze' ? freezeApproved() : k === 'fzpend' ? freezePendList() : k === 'branches' ? branchList() : k === 'rooms' ? roomList() : auditSorted(auditList());
 function pgFoot(k) { const all = pgList(k), p = pgSlice(k, all); return pagerHtml({ n: all.length, from: p.from, to: p.from + p.list.length, page: p.st.page, count: p.count, per: p.st.per, menu: p.st.menu, noun: PG_NOUN[k], left: k === 'members' ? memSelN() + ' of ' + all.length + ' row(s) selected.' : null, mn: 'pgMenu', pr: 'pgPer', pg: 'pgGo', key: k }); }
 function pgRefresh(k) {
   if (k === 'members') { memRefresh(); return; }
@@ -1149,6 +1174,9 @@ function pgRefresh(k) {
   else if (k === 'audit') { const b = $('#abody'); if (b) b.innerHTML = auditBody(); }
   else if (k === 'access') { const b = $('#xbody'); if (b) b.innerHTML = accessBody(); }
   else if (k === 'freeze') { const b = $('#fzbody'); if (b) b.innerHTML = freezeBody(); }
+  else if (k === 'branches') { const b = $('#bbody'); if (b) { b.innerHTML = branchBody(); bsSync(); } }
+  else if (k === 'rooms') { const b = $('#rmbody'); if (b) { b.innerHTML = roomsBody(); rsSync(); } }
+  else if (k === 'fzpend') { const b = $('#fzpbody'); if (b) b.innerHTML = freezePendBody(); }
 }
 const csel = () => ui.csel || (ui.csel = {});
 const cselN = () => { const sel = csel(); return S.sessions.filter(x => sel[x.id]).length; };
@@ -1371,6 +1399,23 @@ function mCancelClass(id) {
 }
 
 /* ---------- receipts & income ---------- */
+/* Smooth area / line chart (used for Renewals due on the dashboard). Plot is SVG; dots, values and labels are HTML so text never stretches. */
+function areaChart(vals, labels, fv, unit) {
+  const n = vals.length, max = Math.max(...vals, 1), top = 18, bot = 86, pk = vals.indexOf(Math.max(...vals));
+  const px = i => (i + .5) / n * 100, py = v => bot - v / max * (bot - top);
+  const P = vals.map((v, i) => [px(i), py(v)]);
+  /* monotone cubic curve: smooth, never overshoots below the baseline or above the peak */
+  const dx = P.map((p, i) => i < n - 1 ? P[i + 1][0] - p[0] : 0), sl = P.map((p, i) => i < n - 1 ? (P[i + 1][1] - p[1]) / dx[i] : 0);
+  const m = P.map((p, i) => i === 0 ? sl[0] : i === n - 1 ? sl[n - 2] : sl[i - 1] * sl[i] <= 0 ? 0 : (sl[i - 1] + sl[i]) / 2);
+  for (let i = 0; i < n - 1; i++) { if (sl[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; } const al = m[i] / sl[i], be = m[i + 1] / sl[i], h = Math.hypot(al, be); if (h > 3) { const t = 3 / h; m[i] = t * al * sl[i]; m[i + 1] = t * be * sl[i]; } }
+  const f = x => x.toFixed(2);
+  let d = 'M' + f(P[0][0]) + ',' + f(P[0][1]);
+  for (let i = 0; i < n - 1; i++) d += ' C' + f(P[i][0] + dx[i] / 3) + ',' + f(P[i][1] + m[i] * dx[i] / 3) + ' ' + f(P[i + 1][0] - dx[i] / 3) + ',' + f(P[i + 1][1] - m[i + 1] * dx[i] / 3) + ' ' + f(P[i + 1][0]) + ',' + f(P[i + 1][1]);
+  const area = d + ' L' + f(P[n - 1][0]) + ',' + bot + ' L' + f(P[0][0]) + ',' + bot + ' Z';
+  const dots = vals.map((v, i) => '<span class="ac-p' + (i === pk && v > 0 ? ' pk' : '') + (v ? '' : ' z') + '" style="left:' + f(px(i)) + '%;top:' + f(py(v)) + '%;--i:' + i + '" title="' + esc(labels[i]) + ': ' + fv(v) + (unit ? ' ' + unit : '') + '"><i></i><b>' + fv(v) + '</b></span>').join('');
+  const lbls = labels.map(l => '<span>' + esc(l) + '</span>').join('');
+  return '<div class="ac" role="img" aria-label="Area chart"><div class="ac-plot"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="acf" gradientUnits="userSpaceOnUse" x1="0" y1="' + top + '" x2="0" y2="' + bot + '"><stop offset="0" stop-color="var(--accent)" stop-opacity=".24"/><stop offset="1" stop-color="var(--accent)" stop-opacity="0"/></linearGradient></defs><path d="' + area + '" fill="url(#acf)" class="ac-a"/><path d="' + d + '" pathLength="1" class="ac-l"/><line x1="0" x2="100" y1="' + bot + '" y2="' + bot + '" class="ac-b"/></svg>' + dots + '</div><div class="ac-x" style="grid-template-columns:repeat(' + n + ',1fr)">' + lbls + '</div></div>';
+}
 function bars(vals, labels, hl, fv) {
   const W = 640, H = 170, max = Math.max(...vals, 1) * 1.12, bw = (W - 30) / vals.length;
   let s = `<svg class="chart" viewBox="0 0 ${W} ${H + 26}" role="img" aria-label="Bar chart">`;
@@ -1463,37 +1508,42 @@ function incomeStats(a, b) {
   return { G, R, gross: gTot, refunded: rTot, net: gTot - rTot, cash: by('Cash'), khqr: by('KHQR'), card: by('Card'), bank: by('Bank Transfer') };
 }
 function tabReceipts() {
-  const head = `<div class="page-head"><div><h2>Income</h2><p class="muted">${can('receipts.all') ? 'Cash, KHQR and Card collected, refunds and voids, by plan.' : 'Daily shift receipts. Executive financials are Admin-only.'}</p></div><div class="row-actions"><button type="button" class="btn" data-act="repXls" data-id="income">${ico('sheet')}Export to Excel</button></div></div>`;
+  const head = `<div class="page-head"><div><h2>Income</h2><p class="muted">${can('receipts.all') ? 'Cash, KHQR, Card and Bank Transfer collected, by plan.' : 'Daily shift receipts. Executive financials are Admin-only.'}</p></div><div class="row-actions"><button type="button" class="btn" data-act="repXls" data-id="income">${ico('sheet')}Export to Excel</button></div></div>`;
   if (!can('receipts.all')) return head + shiftBlock() + `<div class="banner warn" style="margin-top:16px">${ico('lock')}<span><b>Executive financials locked.</b> Monthly income, plan revenue and the full receipt archive ${RBAC.needAction('receipts.all').toLowerCase()}.</span></div>`;
   const [a, b] = periodRange(), n = nDays(a, b), pb = addDays(a, -1), pa = addDays(pb, -(n - 1));
   const K = incomeStats(a, b), P = incomeStats(pa, pb), delta = P.net > 0 ? (K.net - P.net) / P.net * 100 : null;
   const dTxt = delta == null ? 'no previous data' : `<span class="ir-d ${delta >= 0 ? 'up' : 'dn'}">${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%</span> vs previous ${n === 1 ? 'day' : n + ' days'}`;
   const share = v => K.gross > 0 ? Math.round(v / K.gross * 100) : 0;
-  const kp = (l, v, sub) => `<div class="ir-k"><span>${l}</span><b>${v}</b><small>${sub}</small></div>`;
-  const kpis = `<div class="ir-kpis">${kp('Net income \u00b7 ' + periodLabel(), money(K.net), dTxt)}${kp('Cash', money(K.cash), share(K.cash) + '% of ' + money(K.gross) + ' collected')}${kp('KHQR', money(K.khqr), share(K.khqr) + '% of ' + money(K.gross) + ' collected')}${kp('Card', money(K.card), share(K.card) + '% of ' + money(K.gross) + ' collected')}${kp('Bank Transfer', money(K.bank), share(K.bank) + '% of ' + money(K.gross) + ' collected')}${kp('Refunds & voids', money(K.refunded), K.R.length + ' reversal' + (K.R.length === 1 ? '' : 's') + ' \u00b7 ' + K.G.length + ' receipts')}</div>`;
+  const nPaid = K.G.length - K.R.length;
+  /* Month-to-date earnings against the same days of last month */
+  const isoOf = d => d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate());
+  const ms = TODAY.slice(0, 8) + '01', dn = +TODAY.slice(8), pd = new Date(TODAY + 'T00:00:00'); pd.setMonth(pd.getMonth() - 1, 1);
+  const pm0 = isoOf(pd), pmLast = addDays(ms, -1), pm1 = addDays(pm0, dn - 1) > pmLast ? pmLast : addDays(pm0, dn - 1);
+  const mNow = incomeStats(ms, TODAY).net, mPrev = incomeStats(pm0, pm1).net, growth = mPrev > 0 ? (mNow - mPrev) / mPrev * 100 : null;
+  const planNet = S.tiers.map(t => [t.name, K.G.filter(r => r.tier === t.name && paid(r)).reduce((q, r) => q + r.total, 0)]).sort((x, y) => y[1] - x[1]), top = planNet[0] && planNet[0][1] > 0 ? planNet[0] : null;
+  const ek = (l, v, sub, ic) => `<div class="card pad kpi ek"><div class="kpi-top"><div class="l">${l}</div><span class="ek-i">${ico(ic)}</span></div><div class="v">${v}</div><div class="ek-s">${sub}</div></div>`;
+  const kpis = `<div class="grid g4" style="margin-bottom:14px">${ek('Total Earnings', money(K.net), dTxt, 'dollar')}${ek('Monthly Growth Rate', growth == null ? '\u2014' : (growth >= 0 ? '+' : '') + growth.toFixed(1) + '%', growth == null ? 'no data for last month' : 'Month to date vs last month', 'trend')}${ek('Receipts', String(nPaid), nPaid ? 'Avg ' + money(K.net / nPaid) + ' per receipt \u00b7 ' + periodLabel().toLowerCase() : 'None in ' + periodLabel().toLowerCase(), 'receipt')}${ek('Top plan', top ? esc(top[0]) : '\u2014', top ? money(top[1]) + ' \u00b7 ' + Math.round(top[1] / Math.max(1, K.net) * 100) + '% of earnings' : 'No earnings yet', 'star')}</div>`;
   let ca = a; if (n < 7) ca = addDays(b, -6);
   const cn = nDays(ca, b), bk = [];
-  const mk = (x, y, label, tip) => { const st = incomeStats(x, y); bk.push({ label, tip, cash: st.cash, khqr: st.khqr, card: st.card }); };
+  const PC = ['var(--accent)', '#0F766E', '#7C3AED', '#C2410C', '#DB2777', '#CA8A04'], pcol = i => PC[i % PC.length];
+  const mk = (x, y, label, tip) => { const st = incomeStats(x, y); bk.push({ label, tip, vals: S.tiers.map(t => st.G.filter(r => r.tier === t.name && paid(r)).reduce((q, r) => q + r.total, 0)) }); };
   if (cn <= 31) for (let d = ca; d <= b; d = addDays(d, 1)) mk(d, d, String(+d.slice(8)), show(d));
   else for (let d = ca; d <= b; d = addDays(d, 7)) { const e = addDays(d, 6) > b ? b : addDays(d, 6); mk(d, e, show(d).slice(0, 6), show(d) + ' \u2013 ' + show(e)); }
-  const mxv = (() => { const m = Math.max(1, ...bk.map(x => x.cash + x.khqr + x.card)), p = Math.pow(10, Math.floor(Math.log10(m))), q = m / p; return (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10) * p; })();
-  const grid = [0, 1, 2, 3, 4].map(i => `<div class="ir-gl" style="bottom:${i * 25}%"><span>${money(mxv * i / 4)}</span></div>`).join('');
-  const cols = bk.map(x => `<div class="ir-col" title="${esc(x.tip + ': Cash ' + money(x.cash) + ', KHQR ' + money(x.khqr) + ', Card ' + money(x.card))}"><i style="height:${x.card / mxv * 100}%;background:#7C3AED;border-radius:2px 2px 0 0"></i><i style="height:${x.khqr / mxv * 100}%;background:#0F766E"></i><i style="height:${x.cash / mxv * 100}%;background:var(--accent)"></i></div>`).join('');
+  const sumv = x => x.vals.reduce((q, v) => q + v, 0);
+  const mxv = (() => { const m = Math.max(1, ...bk.map(sumv)), p = Math.pow(10, Math.floor(Math.log10(m))), q = m / p; return (q <= 1 ? 1 : q <= 2 ? 2 : q <= 5 ? 5 : 10) * p; })();
+  const kf = v => v >= 1000 ? (Math.round(v / 100) / 10) + 'k' : String(Math.round(v)), kmoney = v => '$' + kf(v);
+  const grid = [0, 1, 2, 3, 4].map(i => `<div class="ir-gl" style="bottom:${i * 25}%"><span>${kmoney(mxv * i / 4)}</span></div>`).join('');
+  const topI = bk.reduce((m, x, i) => sumv(x) > sumv(bk[m]) ? i : m, 0);
+  const cols = bk.map((x, i) => { const tv = sumv(x); return `<div class="eo-col${i === topI && tv > 0 ? ' pk' : ''}" title="${esc(x.tip + ' \u00b7 ' + money(tv) + (tv ? ' (' + S.tiers.map((t, j) => t.name + ' ' + money(x.vals[j])).join(', ') + ')' : ''))}"><i style="height:${tv / mxv * 100}%">${tv ? `<em>${money(tv)}</em>` : ''}</i></div>`; }).join('');
   const many = bk.length > 16, xs = bk.map((x, i) => `<span>${many && i % 2 ? '' : esc(x.label)}</span>`).join('');
-  const chart = `<section class="ir-c"><div class="ir-ch"><div><h3>Cash vs KHQR</h3><small>${n < 7 ? 'Last 7 days' : show(a) + ' \u2013 ' + show(b)} \u00b7 ${cn > 31 ? 'per week' : 'per day'}</small></div><div class="ir-lg"><span><i style="background:var(--accent)"></i>Cash</span><span><i style="background:#0F766E"></i>KHQR</span><span><i style="background:#7C3AED"></i>Card</span></div></div><div class="ir-cb"><div class="ir-plot" role="img" aria-label="Income per ${cn > 31 ? 'week' : 'day'}">${grid}${cols}</div><div class="ir-xs">${xs}</div></div></section>`;
+  const pill = delta == null ? '<span class="eo-vs">no previous data</span>' : `<span class="eo-pill ${delta >= 0 ? 'up' : 'dn'}">${ico('chev')}${delta >= 0 ? '+' : ''}${delta.toFixed(1)}%</span><span class="eo-vs">vs previous ${n === 1 ? 'day' : n + ' days'}</span>`;
+  const chart = `<section class="ir-c ir-fill eo"><div class="ir-ch"><div><h3>Earning Overview</h3><div class="eo-tot"><b>${money(K.net)}</b>${pill}</div></div></div><div class="ir-cb"><div class="ir-plot" role="img" aria-label="Earnings per ${cn > 31 ? 'week' : 'day'}">${grid}${cols}</div><div class="ir-xs">${xs}</div></div></section>`;
   const tot = Math.max(1, K.gross);
-  const mrow = (label, v, c) => `<div class="r"><div class="t"><span>${label}</span><b>${money(v)} \u00b7 ${Math.round(v / tot * 100)}%</b></div><div class="ir-trk"><i style="width:${v / tot * 100}%;background:${c}"></i></div></div>`;
   const kinds = [['New member', 'New membership'], ['Renewal', 'Renewal']].map(([k, l]) => { const L = K.G.filter(r => r.kind === k && paid(r)); return { l, n: L.length, v: L.reduce((q, r) => q + r.total, 0) }; }).filter(x => x.n);
   const trow = kinds.map(t => `<div class="r"><div class="t"><span>${t.l} <span class="muted">(${t.n})</span></span><b>${money(t.v)}</b></div><div class="ir-trk"><i style="width:${t.v / tot * 100}%;background:#7C3AED"></i></div></div>`).join('');
-  const split = `<section class="ir-c"><div class="ir-ch"><div><h3>Income by payment method</h3><small>Share of ${money(K.gross)} collected</small></div></div><div class="ir-cb"><div class="ir-st">${mrow('Cash', K.cash, 'var(--accent)')}${mrow('KHQR', K.khqr, '#0F766E')}${mrow('Card', K.card, '#7C3AED')}${mrow('Bank Transfer', K.bank, '#C2410C')}</div>${trow ? `<div class="ir-st" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--border)">${trow}</div>` : ''}</div></section>`;
-  const plans = S.tiers.map(t => { const g = K.G.filter(r => r.tier === t.name), rf = g.filter(r => !paid(r)), gs = g.reduce((q, r) => q + r.total, 0), rs = rf.reduce((q, r) => q + r.total, 0); return { name: t.name, count: g.length, gross: gs, refunded: rs, net: gs - rs }; });
-  const sm = k => plans.reduce((q, p) => q + p[k], 0);
-  const ptab = `<section class="ir-c"><div class="ir-ch"><div><h3>Income by plan</h3><small>${show(a)}${a !== b ? ' \u2013 ' + show(b) : ''}</small></div></div><div style="overflow-x:auto"><table class="ir-tb"><thead><tr><th>Plan</th><th class="r">Receipts</th><th class="r">Gross</th><th class="r">Refunded</th><th class="r">Net</th><th class="r">Share</th></tr></thead><tbody>${plans.map(p => `<tr><td><b>${esc(p.name)}</b></td><td class="n r">${p.count}</td><td class="n r">${money(p.gross)}</td><td class="n r">${p.refunded ? money(p.refunded) : '\u2014'}</td><td class="n r"><b>${money(p.net)}</b></td><td class="n r">${K.net > 0 ? Math.round(p.net / K.net * 100) : 0}%</td></tr>`).join('')}</tbody><tfoot><tr><td>All plans</td><td class="n r">${sm('count')}</td><td class="n r">${money(sm('gross'))}</td><td class="n r">${money(sm('refunded'))}</td><td class="n r">${money(sm('net'))}</td><td class="n r">100%</td></tr></tfoot></table></div></section>`;
-  const recent = [...K.G].sort((x, y) => y.at.localeCompare(x.at)).slice(0, 8);
-  const stc = { PAID: ['Paid', 'success'], REFUNDED: ['Refunded', 'warning'], VOID: ['Void', 'danger'] };
-  const rows = recent.map(r => { const m = member(r.memberId), sx = stc[recStatus(r)]; return `<tr class="click" data-act="receipt" data-id="${r.id}"><td class="n">${esc(r.id)}</td><td class="n">${show(r.date)}</td><td><b>${esc(m ? m.name : '\u2014')}</b></td><td>${esc(r.tier)}</td><td><span class="ir-badge ${r.method === 'KHQR' ? 'accent' : ''}">${esc(String(r.method).toUpperCase())}</span></td><td class="n r">${money(r.total)}</td><td><span class="ir-badge ${sx[1]}">${sx[0]}</span></td></tr>`; }).join('');
-  const latest = `<section class="ir-c"><div class="ir-ch"><div><h3>Latest receipts</h3><small>Most recent payments in the period</small></div></div><div style="overflow-x:auto"><table class="ir-tb"><thead><tr><th>Receipt</th><th>Date</th><th>Member</th><th>Plan</th><th>Method</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>${rows || '<tr><td colspan="7" class="ir-empty">No receipts in this period.</td></tr>'}</tbody></table></div></section>`;
-  return head + periodBar() + kpis + `<div class="ir-g2">${chart}${split}</div>${ptab}${latest}`;
+  const pm = [['Cash', K.cash], ['KHQR', K.khqr], ['Card', K.card], ['Bank Transfer', K.bank]];
+  const split = `<section class="ir-c"><div class="ir-ch"><div><h3>Income by payment method</h3><small>Share of ${money(K.gross)} collected</small></div></div><div class="ir-cb">${donut(pm, 'income', { fmt: money, cols: ['var(--accent)', '#0F766E', '#7C3AED', '#C2410C'], label: 'Collected', aria: 'Income by payment method' })}${trow ? `<div class="ir-st" style="margin-top:18px">${trow}</div>` : ''}</div></section>`;
+  return head + periodBar() + kpis + `<div class="ir-g2">${chart}${split}</div>`;
 }
 
 /* ---------- plans & promos ---------- */
@@ -1523,12 +1573,25 @@ const planAccessCell = t => {
 };
 const entMeans = (e, f) => ({ none: 'Not part of this plan. Entry to ' + f.door + ' is denied.', addon: 'Only with a paid add-on on top of the plan.', optional: 'Can be added to the plan for an extra fee.', included: 'Open to members during club hours.', unlimited: 'No limit on visits.', priority: 'Included, with priority when booking.' })[e.mode] || ('Up to ' + e.limit + ' visit' + (e.limit === 1 ? '' : 's') + ' per ' + (e.per || 'month') + '; extra visits are denied.');
 const planClasses = t => { const seen = {}, L = S.sessions.filter(x => !x.cancelled && x.date >= TODAY && (!x.plans || !x.plans.length || x.plans.includes(t.name)) && tierAt(t, roomBranch(x.loc))); L.forEach(x => { seen[x.title] = (seen[x.title] || 0) + 1; }); return { n: L.length, titles: Object.keys(seen).sort((a, b) => seen[b] - seen[a] || a.localeCompare(b)) }; };
-const planDetail = (t, cols) => {
-  const used = planUse(t.name), pr = planPromos(t.name), perks = (t.perks || []).filter(Boolean);
+/* Plan page: the plan's current access, opened from a row in the Plans table */
+const planPage = t => {
+  const used = planUse(t.name), pr = planPromos(t.name), perks = (t.perks || []).filter(Boolean), on = planOn(t), c = planClasses(t);
+  const save = Math.max(0, (t.monthly || 0) * 12 - (t.yearly || 0));
+  const stat = (k, v, sub) => '<div class="pp-stat"><span>' + k + '</span><b>' + v + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
   const rule = (k, v) => '<div><dt>' + k + '</dt><dd>' + v + '</dd></div>';
-  return '<tr class="pl-det"><td colspan="' + cols + '"><div class="pl-dg"><div class="pl-dc"><h5>Access entitlements</h5><ul>' + FAC.map(f => { const e = entOf(t, f.k); return '<li><span class="ent-n"><b>' + esc(f.n) + '</b>' + entNote(e) + '<small class="ent-d"><span>' + esc(entMeans(e, f)) + '</span>' + (e.mode === 'none' ? '' : '<span class="ent-by">Checked by: ' + esc(f.how || f.door) + '</span>') + '</small></span>' + entCell(e) + '</li>'; }).join('') + '</ul>' + (() => { const c = planClasses(t); return '<h5 style="margin-top:14px">Bookable classes</h5><div class="muted sm">' + (c.n ? c.n + ' upcoming session' + (c.n === 1 ? '' : 's') + ' across ' + c.titles.length + ' class' + (c.titles.length === 1 ? '' : 'es') : 'No upcoming sessions open to this plan') + '</div>' + (c.titles.length ? '<div class="pl-chips" style="margin-top:6px">' + c.titles.slice(0, 8).map(n => '<span class="ent-mini blue">' + esc(n) + '</span>').join('') + (c.titles.length > 8 ? '<span class="ent-mini">+' + (c.titles.length - 8) + ' more</span>' : '') + '</div>' : ''); })() + '</div>' +
-    '<div class="pl-dc"><h5>Plan rules</h5><dl>' + rule('Monthly', money(t.monthly)) + rule('Yearly', money(t.yearly)) + rule('Freeze', 'up to ' + t.freezeMax + ' days') + rule('Dependents', t.maxDeps ? t.maxDeps : 'None') + rule('Branch', esc(t.branch ? branchName(t.branch) : 'All branches')) + rule('Members', used) + rule('Promos', pr || 'None') + '</dl>' +
-    (perks.length ? '<h5 style="margin-top:12px">Perks</h5><div class="pl-chips">' + perks.map(p => '<span class="ent-mini ok">' + esc(p) + '</span>').join('') + '</div>' : '') + '</div></div></td></tr>';
+  const ent = FAC.map(f => { const e = entOf(t, f.k); return '<li><div class="pp-en"><b>' + esc(f.n) + '</b>' + entNote(e) + '<span>' + esc(entMeans(e, f)) + '</span>' + (e.mode === 'none' ? '' : '<em>Checked by: ' + esc(f.how || f.door) + '</em>') + '</div>' + entCell(e) + '</li>'; }).join('');
+  const chips = c.titles.length ? '<div class="pl-chips">' + c.titles.map(n => '<span class="ent-mini blue">' + esc(n) + '</span>').join('') + '</div>' : '';
+  return `<div class="br-back"><button type="button" class="br-backbtn" data-act="plBack"><span class="br-ar">${ico('chev')}</span>Back to plans</button></div>
+  <div class="pane-head"><div><h2 class="br-title">${esc(t.name)} <span class="st ${on ? 'ok' : ''}">${on ? 'Active' : 'Inactive'}</span></h2><p class="muted">${esc(t.branch ? branchName(t.branch) : 'All branches')}${t.created ? ' \u00b7 Created ' + show(t.created) : ''}</p></div>${gate('plan.manage', `<button class="btn primary" data-act="planEdit" data-id="${esc(t.name)}">${ico('edit')}Edit plan</button>`)}</div>
+  <div class="pp-stats">${stat('Monthly', planCycles(t).includes('Monthly') ? money(t.monthly) : '\u2014', planCycles(t).includes('Monthly') ? 'per month' : 'not offered')}${stat('Yearly', planCycles(t).includes('Yearly') ? money(t.yearly) : '\u2014', !planCycles(t).includes('Yearly') ? 'not offered' : save && planCycles(t).length > 1 ? 'Save ' + money(save) + ' a year' : 'per year')}${stat('Members', used, used === 1 ? 'member on this plan' : 'members on this plan')}${stat('Promos', pr || 0, pr ? 'linked to this plan' : 'none linked')}</div>
+  <div class="pp-grid">
+    <section class="card pp-card pp-main"><h3>Access entitlements</h3><p class="muted sm">What members on this plan can use, and how entry is checked.</p><ul class="pp-ent">${ent}</ul></section>
+    <div class="pp-side">
+      <section class="card pp-card"><h3>Plan rules</h3><dl class="pp-rules">${rule('Billing cycle', cycleLabel(t)) + rule('Joining fee', joinFee(t) ? money(joinFee(t)) : 'None') + rule('Duration', termDays(t, 'Monthly') + ' days / monthly payment') + rule('Freeze limit', 'Up to ' + t.freezeMax + ' days')}${rule('Family plan', isFamilyPlan(t) ? 'Yes \u00b7 up to ' + t.maxDeps + ' seat' + (t.maxDeps === 1 ? '' : 's') : 'No')}${rule('Available at', esc(t.branch ? branchName(t.branch) : 'All branches'))}</dl></section>
+      ${perks.length ? '<section class="card pp-card"><h3>Perks</h3><div class="pl-chips">' + perks.map(p => '<span class="ent-mini ok">' + esc(p) + '</span>').join('') + '</div></section>' : ''}
+      <section class="card pp-card"><h3>Bookable classes</h3><p class="muted sm">${c.n ? c.n + ' upcoming session' + (c.n === 1 ? '' : 's') + ' across ' + c.titles.length + ' class' + (c.titles.length === 1 ? '' : 'es') : 'No upcoming sessions open to this plan'}</p>${chips}</section>
+    </div>
+  </div>`;
 };
 const plsel = () => ui.plsel || (ui.plsel = {});
 const plLocked = t => planUse(t.name) || planPromos(t.name) || S.tiers.length <= 1;
@@ -1542,17 +1605,15 @@ function plansBody() {
   const sw = t => { const on = planOn(t), lock = !can('plan.manage'); return `<span class="u-sw"><button type="button" class="tgl ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(t.name)} ${on ? 'active' : 'inactive'}" title="${on ? 'Active \u2013 click to turn off' : 'Inactive \u2013 click to turn on'}" data-act="planTog" data-id="${esc(t.name)}" ${lock ? 'disabled' : ''}><i></i></button><span class="u-sw-l ${on ? 'on' : ''}">${on ? 'Active' : 'Inactive'}</span></span>`; };
   const acts = t => { const why = S.tiers.length <= 1 ? 'At least one plan is required' : planUse(t.name) ? planUse(t.name) + ' member(s) are on this plan' : planPromos(t.name) + ' promo(s) use this plan', lock = plLocked(t); return `<div class="cs-acts">${gate('plan.manage', ia('planEdit', esc(t.name), 'edit', 'Edit ' + t.name))}${gate('plan.manage', ia('planDelAsk', esc(t.name), 'trash', lock ? 'Cannot delete: ' + why : 'Delete ' + t.name, 'dng', lock ? 'disabled' : ''))}</div>`; };
   if (pv === 'card') { const cards = all.map(t => planCard(t, sel)).join(''); return `<div class="grid g3">${cards || '<p class="muted">No plans match.</p>'}</div>`; }
-  const open = ui.plopen || (ui.plopen = {});
-  const rows = list.map(t => { const used = planUse(t.name), pr = planPromos(t.name), on = planOn(t), isOpen = !!open[t.name];
-    return `<tr class="${on ? '' : 'off'}${sel[t.name] ? ' sel' : ''}${isOpen ? ' pl-open' : ''}"><td class="mt-cb" data-act="plSel" data-id="${esc(t.name)}"><input type="checkbox" aria-label="Select ${esc(t.name)}" data-act="plSel" data-id="${esc(t.name)}" ${sel[t.name] ? 'checked' : ''}></td><td><div class="pl-nm"><button type="button" class="pl-x${isOpen ? ' on' : ''}" data-act="plOpen" data-id="${esc(t.name)}" aria-expanded="${isOpen}" aria-label="${isOpen ? 'Hide' : 'Show'} details of ${esc(t.name)}" title="${isOpen ? 'Hide' : 'Show'} details">${ico('chev')}</button><div><b class="pname">${esc(t.name)}</b><div class="muted sm">${esc(t.branch ? branchName(t.branch) : 'All branches')}</div></div></div></td><td><b>${money(t.monthly)}</b> <span class="muted sm">/ month</span><div class="muted sm">${money(t.yearly)} / year</div></td><td>${planAccessCell(t)}</td><td><b>${used}</b> <span class="muted sm">member${used === 1 ? '' : 's'}</span><div class="muted sm">${pr ? pr + ' promo' + (pr === 1 ? '' : 's') : 'No promos'}</div></td><td>${sw(t)}</td><td class="cs-ta">${acts(t)}</td></tr>${isOpen ? planDetail(t, 7) : ''}`; }).join('') || '<tr><td colspan="7" class="empty">No plans match.</td></tr>';
-  return `<div class="cs-tw">${bar}<div class="table-wrap"><table class="cs-table"><thead><tr><th class="mt-cb" data-act="plSelAll">${allCb}</th><th>Plan</th><th>Price</th><th>Access</th><th>Usage</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    const rows = list.map(t => { const used = planUse(t.name), pr = planPromos(t.name), on = planOn(t);
+    return `<tr class="${on ? '' : 'off'}${sel[t.name] ? ' sel' : ''}" data-act="plShow" data-id="${esc(t.name)}" title="View access for ${esc(t.name)}"><td class="mt-cb" data-act="plSel" data-id="${esc(t.name)}"><input type="checkbox" aria-label="Select ${esc(t.name)}" data-act="plSel" data-id="${esc(t.name)}" ${sel[t.name] ? 'checked' : ''}></td><td><div class="pl-nm"><div><b class="pname">${esc(t.name)}</b><div class="muted sm">${esc(t.branch ? branchName(t.branch) : 'All branches')}</div></div></div></td><td>${planCycles(t).includes('Monthly') ? `<b>${money(t.monthly)}</b> <span class="muted sm">/ month</span>` : `<b>${money(t.yearly)}</b> <span class="muted sm">/ year</span>`}${planCycles(t).length > 1 ? `<div class="muted sm">${money(t.yearly)} / year</div>` : ''}</td><td><b>${used}</b> <span class="muted sm">member${used === 1 ? '' : 's'}</span><div class="muted sm">${pr ? pr + ' promo' + (pr === 1 ? '' : 's') : 'No promos'}</div></td><td>${t.created ? show(t.created) : '\u2014'}</td><td data-act="bnone">${sw(t)}</td><td class="cs-ta" data-act="bnone">${acts(t)}</td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">No plans match.</td></tr>';
+  return `<div class="cs-tw">${bar}<div class="table-wrap"><table class="cs-table"><thead><tr><th class="mt-cb" data-act="plSelAll">${allCb}</th><th>Plan</th><th>Price</th><th>Usage</th><th>Created at</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 function plansPane() {
-  const pv = ui.pview || 'list';
-  return `<div class="pane-head"><p class="muted">${S.tiers.length} plans${S.tiers.some(t => !planOn(t)) ? ' (' + S.tiers.filter(planOn).length + ' active)' : ''} \u00b7 prices, freeze limits and family quota apply everywhere straight away.</p>${gate('plan.manage', `<button class="btn primary" data-act="planNew">${ico('plus')}New plan</button>`)}</div>
-    <div class="${pv === 'card' ? 'plan-cards' : 'card'}"><div class="cs-tool"><div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="plq" placeholder="Search plans" aria-label="Search plans" value="${esc(ui.plq || '')}"></div><select id="plstatus" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['ACTIVE', 'Active'], ['INACTIVE', 'Inactive']], ui.plstatus || 'all')}</select><select id="plfac" aria-label="Filter by access"><option value="all">All access</option>${opts(FAC.map(f => [f.k, 'Includes ' + f.n]), ui.plfac || 'all')}</select><select id="plsort" aria-label="Sort plans">${opts([['default', 'Default order'], ['name', 'Name A\u2013Z'], ['low', 'Price: low to high'], ['high', 'Price: high to low'], ['members', 'Most members']], ui.plsort || 'default')}</select></div>
-    ${pv === 'list' ? `<button type="button" class="btn small" data-act="plOpenAll">${ico('chev')}${planList().length && planList().every(t => (ui.plopen || {})[t.name]) ? 'Collapse all' : 'Expand all'}</button>` : ''}
-    <div class="cs-seg" role="group" aria-label="View">${[['list', 'List', 'list'], ['card', 'Card', 'grid']].map(v => `<button type="button" class="${pv === v[0] ? 'on' : ''}" aria-pressed="${pv === v[0]}" data-act="pview" data-id="${v[0]}">${ico(v[2])}${v[1]}</button>`).join('')}</div></div>
+  const pv = ui.pview = 'list';
+  void pv;
+  return `<div class="${pv === 'card' ? 'plan-cards' : 'card'}"><div class="cs-tool"><div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="plq" placeholder="Search plans" aria-label="Search plans" value="${esc(ui.plq || '')}"></div><select id="plstatus" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['ACTIVE', 'Active'], ['INACTIVE', 'Inactive']], ui.plstatus || 'all')}</select></div>
+    <div class="cs-fr">${gate('plan.manage', `<button class="btn primary" data-act="planNew">${ico('plus')}New plan</button>`)}</div></div>
     <div id="plbody">${plansBody()}</div><div id="plpg">${pv === 'card' ? '' : pgFoot('plans')}</div></div>`;
 }
 const pStatus = p => p.active === false ? ['INACTIVE', ''] : p.end < TODAY ? ['EXPIRED', 'bad'] : (p.limit != null && (p.used || 0) >= p.limit) ? ['EXHAUSTED', 'warn'] : p.start > TODAY ? ['SCHEDULED', 'info'] : ['ACTIVE', 'ok'];
@@ -1668,6 +1729,9 @@ function accessLogCard() {
 }
 function tabPlans() {
   const pt = ui.ptab === 'promos' ? 'promos' : 'plans';
+  const pp = pt === 'plans' && ui.plPage ? S.tiers.find(x => x.name === ui.plPage) : null;
+  if (ui.plPage && !pp) ui.plPage = null;
+  if (pp) return `<div class="tab-pane">${planPage(pp)}</div>`;
   return `<div class="page-head"><div><h2>Plans & promos</h2><p class="muted">Manage membership plans and the promos that apply to them.</p></div></div>
   <div class="tabs" role="tablist">${[['plans', 'Plans', S.tiers.length], ['promos', 'Promo Codes & Discounts', S.promos.length + discItems().length]].map(([id, l, n]) => `<button role="tab" class="tab ${pt === id ? 'on' : ''}" aria-selected="${pt === id}" data-act="ptab" data-id="${id}">${l}${n == null ? '' : `<span class="tab-n">${n}</span>`}</button>`).join('')}</div>
   <div class="tab-pane">${pt === 'plans' ? plansPane() : promosPane()}</div>`;
@@ -1727,23 +1791,37 @@ function rolesPane() {
 }
 const hrs = h => h[0] + '\u2013' + h[1];
 function usersPane() {
-  return `<div class="pane-head"><p class="muted">${S.users.length} staff accounts · assign a role to control what each person can see and do.</p>${gate('user.manage', `<button class="btn primary" data-act="userNew">${ico('plus')}New user</button>`)}</div>
-    <div class="card"><div class="cs-tool"><div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="uq" placeholder="Search name, user ID, email or phone" aria-label="Search users" value="${esc(ui.uq || '')}"></div><select id="urole" aria-label="Filter by role"><option value="all">All roles</option>${opts(Object.entries(RBAC.ROLES).map(([k, r]) => [k, r.label]), ui.urole || 'all')}</select><select id="ustatus" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['ACTIVE', 'Active'], ['DISABLED', 'Disabled']], ui.ustatus || 'all')}</select></div></div>
+  return `<div class="card"><div class="cs-tool"><div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="uq" placeholder="Search name, user ID, email or phone" aria-label="Search users" value="${esc(ui.uq || '')}"></div><select id="urole" aria-label="Filter by role"><option value="all">All roles</option>${opts(Object.entries(RBAC.ROLES).map(([k, r]) => [k, r.label]), ui.urole || 'all')}</select><select id="ustatus" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['ACTIVE', 'Active'], ['DISABLED', 'Disabled']], ui.ustatus || 'all')}</select></div>${gate('user.manage', `<button class="btn primary" data-act="userNew">${ico('plus')}New user</button>`)}</div>
     <div id="ubody">${usersBody()}</div><div id="upg">${pgFoot('users')}</div></div></div>`;
 }
 function clubPane() {
+  if (ui.brPage) { const pb = S.branches.find(x => x.id === ui.brPage); if (pb) return roomsPage(pb); ui.brPage = null; }
   const c = S.club, multi = S.branches.length > 1, col = ui.brCol || {}, can_ = can('club.manage'), activeUsers = S.users.filter(u => u.status === 'ACTIVE').length;
   const room = (b, r) => { const on = r.state !== 'maintenance';
     return `<li class="${on ? '' : 'mt'}"><div class="rm-t"><b>${esc(r.name)}</b><span class="muted">${r.max == null ? 'Unlimited' : 'Max ' + r.max}</span></div><div class="rm-b"><label class="sw2"><input type="checkbox" role="switch" ${on ? 'checked' : ''} ${can_ ? '' : 'disabled'} data-act="rmTog" data-id="${b.id}|${r.id}" aria-label="${esc(r.name)} active"><i></i><span class="${on ? '' : 'mtx'}">${on ? 'Active' : 'Maintenance'}</span></label><span class="rm-a">${gate('club.manage', `<button class="ib sm" data-act="rmEdit" data-id="${b.id}|${r.id}" aria-label="Edit ${esc(r.name)}">${ico('edit')}</button>`)}${gate('club.manage', `<button class="ib sm" data-act="rmDelAsk" data-id="${b.id}|${r.id}" aria-label="Delete ${esc(r.name)}">${ico('trash')}</button>`)}</span></div></li>`; };
-  const branch = b => { const expanded = b.primary || !col[b.id], live = b.rooms.filter(r => r.state !== 'maintenance'), unl = live.some(r => r.max == null), total = live.reduce((n, r) => n + (r.max || 0), 0);
-    const body = expanded ? `<ul class="meta4s"><li><small>Contact</small><span>${esc(b.phone || '\u2014')}</span></li><li><small>Operating hours</small><span>Mon\u2013Fri ${hrs(b.wd)} \u00b7 Sat\u2013Sun ${hrs(b.we)}</span></li><li><small>KHQR merchant</small><span class="mono">${esc(b.khqr || 'Not linked')}</span></li><li><small>Active users</small><span>${activeUsers}</span></li></ul>
-      <div class="rooms-p"><div class="rooms-ph"><b>Rooms & studios <span class="cnt">${b.rooms.length}</span> <span class="muted sm">${unl ? 'Unlimited capacity' + (total ? ' + ' + total : '') + ' available' : total + ' capacity available'}</span></b>${gate('club.manage', `<button class="btn small" data-act="rmNew" data-id="${b.id}">${ico('plus')}Add Room</button>`)}</div>
-      <ul class="room-grid">${b.rooms.map(r => room(b, r)).join('') || '<li class="muted">No rooms yet. Use Add Room to create the first one.</li>'}</ul></div>` : '';
-    return `<article class="bcard ${b.open ? '' : 'closed'}"><div class="bcard-h"><div class="bcard-t">${b.primary ? '' : `<button class="ib" data-act="brTog" data-id="${b.id}" aria-expanded="${expanded}" aria-label="Toggle ${esc(b.name)}"><span class="chev ${expanded ? 'open' : ''}">${ico('chev')}</span></button>`}<div><h3>${esc(b.name)}</h3><div class="addr">${ico('pin')}<span>${esc(b.address)}</span></div></div><span class="pb ${b.primary ? 'pri' : ''}">${b.primary ? 'Primary Branch' : 'Branch'}</span><span class="st ${b.open ? 'ok' : ''}">${b.open ? 'OPEN' : 'CLOSED'}</span></div>
-      <div class="bcard-a">${gate('club.manage', ia('brEdit', b.id, 'edit', 'Edit branch info'))}${b.primary ? '' : gate('club.manage', ia('brPrimary', b.id, 'star', 'Set as primary branch'))}${can('club.manage') && b.primary ? `<span class="tip" data-tip="The primary branch can\u2019t be deleted. Set another branch as primary first.">${ia('brDelAsk', b.id, 'trash', 'Delete branch (primary branch can\u2019t be deleted)', 'dng', 'disabled aria-disabled="true"')}</span>` : gate('club.manage', ia('brDelAsk', b.id, 'trash', 'Delete branch', 'dng'))}</div></div>${body}</article>`; };
-  return `<div class="bhd"><div><h2>Club Locations & Rooms</h2><p class="muted">${multi ? S.branches.length + ' branches \u00b7 Multi-branch mode' : '1 branch \u00b7 Single-branch mode, ready to add more locations'}</p></div>${gate('club.manage', `<button class="btn" data-act="brNew">${ico('plus')}Add New Branch</button>`)}</div>
-  ${multi ? '<div class="note ok">Branch filters are enabled across Dashboard, Schedule and Reports. Users can be assigned to multiple branches.</div>' : ''}
-  <div class="bl">${S.branches.map(branch).join('')}</div><p class="muted sm">${multi ? 'Rooms in maintenance are hidden from the class schedule until set back to Active.' : 'With one branch, branch filters and selectors stay hidden to keep the interface simple.'}</p>`;
+  void col;
+  return `<div class="card"><div class="toolbar"><input type="search" id="bq" placeholder="Search branch, address or room" aria-label="Search branches" value="${esc(ui.bq || '')}"><select id="bst" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['open', 'Open'], ['closed', 'Closed']], ui.bst || 'all')}</select><select id="brm" aria-label="Filter by rooms"><option value="all">All branches</option>${opts([['with', 'With rooms'], ['none', 'No rooms']], ui.brm || 'all')}</select>${gate('club.manage', `<button class="btn primary" data-act="brNew">${ico('plus')}Add New Branch</button>`)}</div>
+  <div id="bbody">${branchBody()}</div></div>`;
+}
+/* Quick flag for UI and filtering: does this branch have at least one room? Derived, so it never goes stale. */
+const hasRooms = b => (b.rooms || []).length > 0;
+const branchList = () => { const q = (ui.bq || '').trim().toLowerCase(), st = ui.bst || 'all', rm = ui.brm || 'all';
+  return S.branches.filter(b => (st === 'all' || (st === 'open') === !!b.open) && (rm === 'all' || (rm === 'with') === hasRooms(b)) && (!q || (b.name + ' ' + b.address + ' ' + (b.phone || '') + ' ' + b.rooms.map(r => r.name).join(' ')).toLowerCase().includes(q)))
+    .sort((x, y) => (y.primary ? 1 : 0) - (x.primary ? 1 : 0) || x.name.localeCompare(y.name)); };
+/* Rooms: one flat table across all branches (not nested inside a branch row). */
+/* Branch selection (checkbox column): bulk delete skips the primary branch and any branch still in use. */
+const bsel = () => ui.bsel || (ui.bsel = {});
+const bselN = () => { const sel = bsel(); return S.branches.filter(b => sel[b.id]).length; };
+const bDeletable = () => { const sel = bsel(); return S.branches.filter(b => sel[b.id] && !b.primary && !branchUse(b.id)); };
+function bsSync() { document.querySelectorAll('#bbody input[data-ind]').forEach(i => { i.indeterminate = i.dataset.ind === '1'; }); }
+function branchBody() {
+  const can_ = can('club.manage'), pg = pgSlice('branches', branchList()), sel = bsel(), nPg = pg.list.filter(b => sel[b.id]).length, nSel = bselN(), nDel = bDeletable().length;
+  const allCb = `<input type="checkbox" aria-label="Select all on this page" data-act="bSelAll" ${pg.list.length && nPg === pg.list.length ? 'checked' : ''} ${pg.list.length ? '' : 'disabled'} data-ind="${nPg > 0 && nPg < pg.list.length ? 1 : 0}">`;
+  const bar = nSel ? `<div class="cs-hsel bt-bar" role="status"><label class="cs-hsel-cb">${allCb}</label><b>${nSel} selected</b><span class="cs-hsel-r">${gateH('club.manage', `<button type="button" class="btn small cs-b-cancel" data-act="bSelDelAsk" ${nDel ? '' : 'disabled'}>${ico('trash')}Delete branches (${nDel})</button>`)}</span></div>` : '';
+  const rows = pg.list.map(b => { const live = b.rooms.filter(r => r.state !== 'maintenance'), unl = live.some(r => r.max == null), total = live.reduce((n, r) => n + (r.max || 0), 0);
+    const del = b.primary ? (can_ ? '<span class="tip" data-tip="The primary branch can\u2019t be deleted. Set another branch as primary first.">' + ia('brDelAsk', b.id, 'trash', 'Delete branch (primary branch can\u2019t be deleted)', 'dng', 'disabled aria-disabled="true"') + '</span>' : '') : gate('club.manage', ia('brDelAsk', b.id, 'trash', 'Delete branch', 'dng'));
+    return '<tr data-has-rooms="' + hasRooms(b) + '" data-act="brRooms" data-id="' + b.id + '" title="Show rooms of ' + esc(b.name) + '" class="' + (b.open ? '' : 'cs-off ') + (sel[b.id] ? 'sel' : '') + '"><td class="mt-cb" data-act="bSel" data-id="' + b.id + '"><input type="checkbox" aria-label="Select ' + esc(b.name) + '" data-act="bSel" data-id="' + b.id + '" ' + (sel[b.id] ? 'checked' : '') + '></td><td><div class="b">' + esc(b.name) + '</div><div class="muted sm bt-ad">' + esc(b.address) + '</div></td><td><span class="pb ' + (b.primary ? 'pri' : '') + '">' + (b.primary ? 'Primary Branch' : 'Branch') + '</span></td><td class="nowrap">' + esc(b.phone || '\u2014') + '<div class="muted sm">Mon\u2013Fri ' + hrs(b.wd) + '</div><div class="muted sm">Sat\u2013Sun ' + hrs(b.we) + '</div></td><td>' + (hasRooms(b) ? '<div class="b">' + b.rooms.length + ' room' + (b.rooms.length === 1 ? '' : 's') + '</div><div class="muted sm">' + (unl ? 'Unlimited' + (total ? ' + ' + total : '') : total) + ' capacity</div>' : '<span class="bt-nr">No rooms</span><div class="muted sm">Add a room to schedule classes</div>') + '</td><td data-act="bnone"><label class="sw2"><input type="checkbox" role="switch" ' + (b.open ? 'checked' : '') + ' ' + (can_ ? '' : 'disabled') + ' data-act="brOpenTog" data-id="' + b.id + '" aria-label="' + esc(b.name) + ' open"><i></i><span class="' + (b.open ? '' : 'mtx') + '">' + (b.open ? 'Open' : 'Closed') + '</span></label></td><td class="cs-ta"><span class="row-actions">' + gate('club.manage', ia('brEdit', b.id, 'edit', 'Edit branch info')) + (b.primary ? '' : gate('club.manage', ia('brPrimary', b.id, 'star', 'Set as primary branch'))) + del + '</span></td></tr>'; }).join('') || '<tr><td colspan="7" class="empty">' + (ui.bq || (ui.bst && ui.bst !== 'all') ? 'No branches match your filters.' : 'No branches yet.') + '</td></tr>';
+  return '<div class="cs-tw">' + bar + '<div class="table-wrap"><table class="al-table bt-table"><thead><tr><th class="mt-cb" data-act="bSelAll">' + allCb + '</th><th>Branch</th><th>Type</th><th>Contact</th><th>Rooms</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + pgFoot('branches');
 }
 const AUDIT_CATS = ['Payments', 'Members', 'Classes', 'Check-in', 'Plans & promos', 'Club', 'Access', 'System'];
 const auditSlug = c => String(c).toLowerCase().replace(/[^a-z]+/g, '');
@@ -1789,8 +1867,9 @@ function auditPane() {
   <div id="abody">${auditBody()}</div></div>`;
 }
 function tabClub() {
-  return `<div class="page-head"><div><h2>${tr('Club Branches & Rooms')}</h2><p class="muted">Club details, branches and the rooms in each branch.</p></div></div>
-  <div class="tab-pane">${clubPane()}</div>`;
+  const pane = clubPane();   // may leave the rooms page if its branch was deleted
+  return (ui.brPage ? '' : `<div class="page-head"><div><h2>${tr('Club Branches & Rooms')}</h2><p class="muted">Club details, branches and the rooms in each branch.</p></div></div>`) + `
+  <div class="tab-pane">${pane}</div>`;
 }
 function tabUsers() {
   const ut = ['users', 'roles', 'audit'].includes(ui.utab) ? ui.utab : 'users';
@@ -1833,27 +1912,67 @@ function setPrimary(b) {
   S.branches.sort((x, y) => (y.primary ? 1 : 0) - (x.primary ? 1 : 0));
   notify('user', 'Primary branch changed', (prev ? prev.name + ' \u2192 ' : '') + b.name);
 }
+const ROOM_TYPES = ['Gym', 'Pool', 'Court', 'Studio', 'Other'];
+/* One editable room row inside the Add new branch drawer (name, type, capacity). Blank capacity = unlimited. */
+const brRoomRow = () => `<div class="br-rr" data-rrow><label class="cs-f"><span>Room name</span><input type="text" class="rr-nm" maxlength="40" placeholder="e.g. Studio A" autocomplete="off"></label><label class="cs-f"><span>Room type</span><select class="rr-ty" data-noico>${ROOM_TYPES.map(x => `<option value="${x}" ${x === 'Studio' ? 'selected' : ''}>${x}</option>`).join('')}</select></label><label class="cs-f"><span>Capacity</span><input type="number" class="rr-mx" min="1" step="1" placeholder="Unlimited" autocomplete="off"></label><button type="button" class="ib dng" data-act="brRoomDel" aria-label="Remove room">${ico('trash')}</button></div>`;
+/* Rooms of one branch: its own page (opened by clicking the branch row) with a datatable. */
+const roomList = () => { const b = S.branches.find(x => x.id === ui.brPage); if (!b) return [];
+  const q = (ui.rmq || '').trim().toLowerCase(), st = ui.rmst || 'all';
+  return b.rooms.filter(r => (st === 'all' || (st === 'active') === (r.state !== 'maintenance')) && (!q || (r.name + ' ' + (r.type || '')).toLowerCase().includes(q))).sort((x, y) => x.name.localeCompare(y.name)); };
+/* Room selection (checkbox column): bulk delete skips rooms that still have class sessions. */
+const rsel = () => ui.rsel || (ui.rsel = {});
+const rselRooms = () => { const sel = rsel(), b = S.branches.find(x => x.id === ui.brPage); return b ? b.rooms.filter(r => sel[r.id]) : []; };
+const rDeletable = () => rselRooms().filter(r => !roomUse(r.name));
+function rsSync() { document.querySelectorAll('#rmbody input[data-ind]').forEach(i => { i.indeterminate = i.dataset.ind === '1'; }); }
+function roomsBody() {
+  const b = S.branches.find(x => x.id === ui.brPage); if (!b) return '';
+  const can_ = can('club.manage'), pg = pgSlice('rooms', roomList()), sel = rsel(), nPg = pg.list.filter(r => sel[r.id]).length, nSel = rselRooms().length, nDel = rDeletable().length;
+  const allCb = `<input type="checkbox" aria-label="Select all on this page" data-act="rSelAll" ${pg.list.length && nPg === pg.list.length ? 'checked' : ''} ${pg.list.length ? '' : 'disabled'} data-ind="${nPg > 0 && nPg < pg.list.length ? 1 : 0}">`;
+  const bar = nSel ? `<div class="cs-hsel bt-bar" role="status"><label class="cs-hsel-cb">${allCb}</label><b>${nSel} selected</b><span class="cs-hsel-r">${gateH('club.manage', `<button type="button" class="btn small cs-b-cancel" data-act="rSelDelAsk" ${nDel ? '' : 'disabled'}>${ico('trash')}Delete rooms (${nDel})</button>`)}</span></div>` : '';
+  const rows = pg.list.map(r => { const on = r.state !== 'maintenance', rid = b.id + '|' + r.id;
+    return '<tr class="' + (on ? '' : 'cs-off ') + (sel[r.id] ? 'sel' : '') + '"><td class="mt-cb" data-act="rSel" data-id="' + r.id + '"><input type="checkbox" aria-label="Select ' + esc(r.name) + '" data-act="rSel" data-id="' + r.id + '" ' + (sel[r.id] ? 'checked' : '') + '></td><td class="b">' + esc(r.name) + '</td><td><span class="rl-t">' + esc(r.type || 'Room') + '</span></td><td>' + (r.max == null ? 'Unlimited' : r.max) + '</td><td class="nowrap">' + (r.created ? show(r.created) : '\u2014') + '</td><td><label class="sw2"><input type="checkbox" role="switch" ' + (on ? 'checked' : '') + ' ' + (can_ ? '' : 'disabled') + ' data-act="rmTog" data-id="' + rid + '" aria-label="' + esc(r.name) + ' active"><i></i><span class="' + (on ? '' : 'mtx') + '">' + (on ? 'Active' : 'Maintenance') + '</span></label></td><td class="cs-ta"><span class="row-actions">' + gate('club.manage', ia('rmEdit', rid, 'edit', 'Edit room')) + gate('club.manage', ia('rmDelAsk', rid, 'trash', 'Delete room', 'dng')) + '</span></td></tr>'; }).join('');
+  return '<div class="cs-tw">' + bar + '<div class="table-wrap"><table class="al-table bt-table"><thead><tr><th class="mt-cb" data-act="rSelAll">' + allCb + '</th><th>Room name</th><th>Room type</th><th>Capacity</th><th>Created at</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>' + (rows || '<tr><td colspan="7" class="empty">' + (ui.rmq || (ui.rmst && ui.rmst !== 'all') ? 'No rooms match your search.' : 'No rooms yet. Use Add Room to create the first one.') + '</td></tr>') + '</tbody></table></div></div>' + pgFoot('rooms');
+}
+function roomsPage(b) {
+  const live = b.rooms.filter(r => r.state !== 'maintenance'), unl = live.some(r => r.max == null), total = live.reduce((n, r) => n + (r.max || 0), 0);
+  return `<div class="br-back"><button type="button" class="br-backbtn" data-act="brBack"><span class="br-ar">${ico('chev')}</span>Back to branches</button></div>
+  <div class="pane-head"><div><h2 class="br-title">${esc(b.name)}</h2><p class="muted">${esc(b.address)} \u00b7 ${b.rooms.length} room${b.rooms.length === 1 ? '' : 's'}${b.rooms.length ? ' \u00b7 ' + (unl ? 'Unlimited' + (total ? ' + ' + total : '') : total) + ' capacity' : ''}</p></div></div>
+  <div class="card"><div class="toolbar"><input type="search" id="rmq" placeholder="Search room or type" aria-label="Search rooms" value="${esc(ui.rmq || '')}"><select id="rmst" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['active', 'Active'], ['maintenance', 'Maintenance']], ui.rmst || 'all')}</select>${gate('club.manage', `<button class="btn primary" data-act="rmNew" data-id="${b.id}">${ico('plus')}Add Room</button>`)}</div>
+  <div id="rmbody">${roomsBody()}</div></div>`;
+}
 function dBranch(id) {
   const b = id ? S.branches.find(x => x.id === id) : { name: '', address: '', phone: '', wd: ['06:00', '21:00'], we: ['07:00', '20:00'], khqr: '', open: true }, title = id ? 'Edit branch' : 'Add new branch';
-  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${title}">
-    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('pin')}</span><div><h2>${title}</h2><p class="muted sm">Shown on class schedules and user assignments.</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
-    <form class="dl-form" data-form="branch" data-id="${esc(id || '')}" autocomplete="off"><div class="dl-body f">
-      ${fld('Branch name *', 'nm', b.name, { attr: 'placeholder="e.g. Main Club - Toul Kork"' })}${fld('City / address *', 'address', b.address, { attr: 'placeholder="Street, district, city"' })}${fld('Phone', 'phone', b.phone, { type: 'tel' })}
-      <div class="two">${fld('Mon\u2013Fri opens', 'wd0', b.wd[0], { type: 'time' })}${fld('Mon\u2013Fri closes', 'wd1', b.wd[1], { type: 'time' })}</div>
-      <div class="two">${fld('Sat\u2013Sun opens', 'we0', b.we[0], { type: 'time' })}${fld('Sat\u2013Sun closes', 'we1', b.we[1], { type: 'time' })}</div>
-      ${fld('KHQR merchant ID (optional)', 'khqr', b.khqr, { attr: 'placeholder="KHQR-0051234"' })}
-      <div class="sr-row"><div><b>Open for business</b><div class="muted sm">Closed branches stay in the list but are marked closed.</div></div><label class="sw2"><input type="checkbox" name="open" role="switch" ${b.open ? 'checked' : ''} aria-label="Open for business"><i></i></label></div>
-      <div class="sr-row"><div><b>Primary branch</b><div class="muted sm">${b.primary ? 'This is the primary branch. Make another branch primary to change it.' : 'Only one branch can be primary. Turning this on replaces the current primary.'}</div></div><label class="sw2"><input type="checkbox" name="primary" role="switch" ${b.primary ? 'checked disabled' : ''} aria-label="Primary branch"><i></i></label></div>
-      ${id ? '' : '<div class="note">Adding a second branch enables branch filters across Dashboard, Schedule and Reports.</div>'}
-      <p class="err" data-err></p></div>
-    <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('club.manage', `<button class="btn primary" type="submit">${id ? 'Save branch' : 'Add branch'}</button>`)}</span></footer></form></aside>`;
+  const cf = (lbl, name, val, extra) => `<label class="cs-f"><span>${lbl}</span><input type="${(extra && extra.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(extra && extra.attr) || ''}></label>`;
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right cs-drawer" role="dialog" aria-modal="true" aria-label="${title}">
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('pin')}</span><div><h2>${title}</h2><p class="muted sm">${id ? 'Update the address, hours or status.' : 'Add a location for classes and staff.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="branch" data-id="${esc(id || '')}" autocomplete="off"><div class="dl-body cs-db">
+      <div class="cs-sec">Branch details</div>
+      <div class="cs-g2">${cf('Branch name *', 'nm', b.name, { attr: 'placeholder="e.g. Main Club - Toul Kork"' })}${cf('Phone', 'phone', b.phone, { type: 'tel' })}</div>
+      <label class="cs-f"><span>City / address *</span><textarea name="address" rows="2" placeholder="Street, district, city" autocomplete="off">${esc(b.address || '')}</textarea></label>
+      <div class="cs-sec">Operating hours</div>
+      <div class="cs-g2">${cf('Mon\u2013Fri opens', 'wd0', b.wd[0], { type: 'time' })}${cf('Mon\u2013Fri closes', 'wd1', b.wd[1], { type: 'time' })}</div>
+      <div class="cs-g2">${cf('Sat\u2013Sun opens', 'we0', b.we[0], { type: 'time' })}${cf('Sat\u2013Sun closes', 'we1', b.we[1], { type: 'time' })}</div>
+      ${id ? '' : `<div class="cs-sec">Rooms (optional)</div><div class="br-rooms" id="brRooms"></div><button type="button" class="btn small br-add" data-act="brRoomAdd">${ico('plus')}Add room</button><div class="muted cs-s">Leave capacity empty for unlimited. You can add or change rooms later from the branch.</div>`}
+      ${id ? '' : '<div class="muted cs-s">A second branch turns on branch filters across Dashboard, Schedule and Reports.</div>'}
+    </div>
+    <footer class="dl-foot cs-df"><span class="cs-err" data-err></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('club.manage', `<button class="btn primary" type="submit">${id ? 'Save branch' : 'Add branch'}</button>`)}</span></footer></form></aside>`;
 }
-function mRoom(id) {
-  const [bid, rid] = id.split('|'), b = S.branches.find(x => x.id === bid), r = rid ? b.rooms.find(x => x.id === rid) : { name: '', type: 'Studio', max: 20 };
-  return shell(rid ? 'Edit room' : 'Add room', esc(b.name), `<form class="f" data-form="room" data-id="${esc(id)}">${fld('Room / studio name *', 'nm', r.name, { attr: 'placeholder="e.g. Studio C"' })}
-    <div class="two"><label>Type<select name="type">${opts(['Gym', 'Pool', 'Court', 'Studio', 'Other'].map(x => [x, x]), r.type)}</select></label>${fld('Max capacity *', 'max', r.max == null ? '' : r.max, { type: 'number', attr: 'min="1" step="1"' + (r.max == null && rid ? ' disabled' : '') })}</div>
-    <div class="sr-row"><div><b>Unlimited capacity</b><div class="muted sm">No cap on how many people can use this room (e.g. an open gym floor).</div></div><label class="sw2"><input type="checkbox" name="unl" role="switch" ${r.max == null && rid ? 'checked' : ''} aria-label="Unlimited capacity"><i></i></label></div>
-    <p class="err" data-err></p><div class="row-actions"><button class="btn primary" type="submit">${rid ? 'Save room' : 'Add room'}</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>`);
+/* Add / Edit room: right drawer, same layout as Add new branch and Create class. */
+function dRoom(id) {
+  const [bid, rid] = id.split('|'), b = S.branches.find(x => x.id === bid), r = rid && b ? b.rooms.find(x => x.id === rid) : { name: '', type: 'Studio', max: 20 };
+  if (rid && !r) return '';
+  const title = rid ? 'Edit room' : 'Add room', unlOn = r.max == null && !!rid;
+  const cf = (lbl, name, val, extra) => `<label class="cs-f"><span>${lbl}</span><input type="${(extra && extra.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(extra && extra.attr) || ''}></label>`;
+  const pick = !bid ? `<label class="cs-f"><span>Branch *</span><select name="branch">${opts(S.branches.map(x => [x.id, x.name]), (S.branches[0] || {}).id)}</select></label>` : '';
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right cs-drawer" role="dialog" aria-modal="true" aria-label="${title}">
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('pin')}</span><div><h2>${title}</h2><p class="muted sm">${b ? esc(b.name) : 'Choose the branch this room belongs to.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="room" data-id="${esc(id)}" autocomplete="off"><div class="dl-body cs-db">
+      <div class="cs-sec">Room details</div>
+      ${pick}${cf('Room / studio name *', 'nm', r.name, { attr: 'placeholder="e.g. Studio C" maxlength="40"' })}
+      <div class="cs-g2"><label class="cs-f"><span>Room type</span><select name="type" data-noico>${opts(['Gym', 'Pool', 'Court', 'Studio', 'Other'].map(x => [x, x]), r.type)}</select></label>${cf('Max capacity *', 'max', r.max == null ? '' : r.max, { type: 'number', attr: 'min="1" step="1"' + (unlOn ? ' disabled' : '') })}</div>
+      <div class="cs-swr"><div><b>Unlimited capacity</b><div class="muted cs-s">No cap on how many people can use this room, e.g. an open gym floor.</div></div><label class="sw2"><input type="checkbox" name="unl" role="switch" ${unlOn ? 'checked' : ''} aria-label="Unlimited capacity"><i></i></label></div>
+    </div>
+    <footer class="dl-foot cs-df"><span class="cs-err" data-err></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('club.manage', `<button class="btn primary" type="submit">${rid ? 'Save room' : 'Add room'}</button>`)}</span></footer></form></aside>`;
 }
 /* ---------- confirmation dialogs (one shared design) ---------- */
 const alertDlg = o => `<div class="scrim" data-act="close"></div><div class="modal alert-dlg" role="alertdialog" aria-modal="true" aria-labelledby="adT" aria-describedby="adD">
@@ -1892,6 +2011,14 @@ function mDelMember(id) {
 function mDelUsers() {
   const list = uDeletable(), skipped = uselN() - list.length;
   return alertDlg({ title: `Delete ${list.length} user${list.length === 1 ? '' : 's'}?`, text: 'They will lose access immediately. This can\u2019t be undone.', target: `<div class="ad-list">${list.slice(0, 6).map(u => adWho(avatar(u), u.name, esc(u.email))).join('')}${list.length > 6 ? `<p class="muted sm">+ ${list.length - 6} more</p>` : ''}</div>`, extra: skipped ? `<p class="muted sm">${skipped} selected user${skipped === 1 ? ' is' : 's are'} skipped (your own account, or the last active Admin).</p>` : '', act: 'usersDel', confirm: `${ico('trash')}Delete ${list.length} user${list.length === 1 ? '' : 's'}` });
+}
+function mDelBranches() {
+  const list = bDeletable(), skipped = bselN() - list.length;
+  return alertDlg({ title: `Delete ${list.length} branch${list.length === 1 ? '' : 'es'}?`, text: 'Their rooms are deleted with them. This can\u2019t be undone.', target: `<div class="ad-list">${list.slice(0, 6).map(b => adWho(ico('pin'), b.name, esc(b.address))).join('')}${list.length > 6 ? `<p class="muted sm">+ ${list.length - 6} more</p>` : ''}</div>`, extra: skipped ? `<p class="muted sm">${skipped} selected branch${skipped === 1 ? ' is' : 'es are'} skipped (the primary branch, or a branch that still has members, staff, plans or classes).</p>` : '', act: 'branchesDel', confirm: `${ico('trash')}Delete ${list.length} branch${list.length === 1 ? '' : 'es'}` });
+}
+function mDelRooms() {
+  const list = rDeletable(), skipped = rselRooms().length - list.length;
+  return alertDlg({ title: `Delete ${list.length} room${list.length === 1 ? '' : 's'}?`, text: 'This can\u2019t be undone.', target: `<div class="ad-list">${list.slice(0, 6).map(r => adWho(ico('pin'), r.name, esc((r.type || 'Room') + ' \u00b7 ' + (r.max == null ? 'Unlimited' : 'Capacity ' + r.max)))).join('')}${list.length > 6 ? `<p class="muted sm">+ ${list.length - 6} more</p>` : ''}</div>`, extra: skipped ? `<p class="muted sm">${skipped} selected room${skipped === 1 ? ' is' : 's are'} skipped because they still have class sessions.</p>` : '', act: 'roomsDel', confirm: `${ico('trash')}Delete ${list.length} room${list.length === 1 ? '' : 's'}` });
 }
 function mDelUser(id) {
   const u = S.users.find(x => x.id === id); if (!u) return '';
@@ -2243,25 +2370,53 @@ function mRoster(sid) {
       ${gate('attendance.mark', `<button class="btn small" data-act="attend" data-id="${s.id}|${mid}|present">Present</button>`)}${gate('attendance.mark', `<button class="btn small danger" data-act="attend" data-id="${s.id}|${mid}|noshow">No-show</button>`)}
       ${can('booking.create') ? `<button class="icon-btn" data-act="unbook" data-id="${s.id}|${mid}" aria-label="Remove booking for ${esc(m.name)}">${ico('trash')}</button>` : ''}</span></div>`; }).join('') || '<div class="muted">Nobody booked yet.</div>'}</div>`);
 }
-const entRow = (t, f) => { const e = entOf(t, f.k), lm = e.mode === 'limited'; return `<div class="ent-row v2" data-fac="${f.k}"><b>${esc(f.label)}</b>${f.custom ? `<button type="button" class="icon-btn sm ent-del" data-act="entDel" data-id="${f.k}" title="Remove ${esc(f.n)}" aria-label="Remove ${esc(f.n)}">${ico('trash')}</button>` : ''}<select name="mode_${f.k}" aria-label="${esc(f.n)} access" style="grid-column:1/-1">${opts(MODES, e.mode)}</select><input type="number" name="lim_${f.k}" min="1" step="1" value="${e.limit || ''}" placeholder="Limit" ${lm ? '' : 'disabled'} aria-label="${esc(f.n)} limit"><select name="per_${f.k}" ${lm ? '' : 'disabled'} aria-label="${esc(f.n)} period"><option value="week" ${e.per === 'week' ? 'selected' : ''}>per week</option><option value="month" ${e.per !== 'week' ? 'selected' : ''}>per month</option></select><input type="text" name="note_${f.k}" value="${esc(e.note)}" placeholder="Label (optional)" maxlength="40" aria-label="${esc(f.n)} label"></div>`; };
+const entRow = (t, f) => { const e = entOf(t, f.k), lm = e.mode === 'limited'; return `<div class="ent-row v2${lm ? ' lm' : ''}${e.mode === 'none' ? ' no' : ''}${e.note ? ' hn' : ''}" data-fac="${f.k}"><b>${esc(f.label)}</b>${f.custom ? `<button type="button" class="icon-btn sm ent-del" data-act="entDel" data-id="${f.k}" title="Remove ${esc(f.n)}" aria-label="Remove ${esc(f.n)}">${ico('trash')}</button>` : ''}<select name="mode_${f.k}" aria-label="${esc(f.n)} access" class="ent-mode">${opts(MODES, e.mode)}</select><button type="button" class="ent-lbl" data-act="entLbl">+ Add label</button><input type="number" name="lim_${f.k}" min="1" step="1" value="${e.limit || ''}" placeholder="Limit" ${lm ? '' : 'disabled'} aria-label="${esc(f.n)} limit"><select name="per_${f.k}" ${lm ? '' : 'disabled'} aria-label="${esc(f.n)} period"><option value="week" ${e.per === 'week' ? 'selected' : ''}>per week</option><option value="month" ${e.per !== 'week' ? 'selected' : ''}>per month</option></select><input type="text" name="note_${f.k}" value="${esc(e.note)}" placeholder="Label (optional), e.g. Quota" maxlength="40" aria-label="${esc(f.n)} label" class="ent-note"></div>`; };
 function dPlan(name) {
-  const t = name ? tier(name) : { name: '', monthly: 40, yearly: 400, freezeMax: 14, maxDeps: 0, courts: false, perks: [], ent: { gym: { mode: 'unlimited' }, pool: { mode: 'none' }, courts: { mode: 'none' }, classes: { mode: 'unlimited' } } }, isNew = !name, title = isNew ? 'New plan' : 'Edit ' + t.name;
+  const t = name ? tier(name) : { name: '', monthly: 40, yearly: 400, freezeMax: 14, maxDeps: 0, courts: false, perks: [], ent: Object.fromEntries(FAC.map(f => [f.k, { mode: 'none' }])) }, isNew = !name, title = isNew ? 'New plan' : 'Edit ' + t.name;
+  if (isNew) return dPlanAdd(t);
   return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('card')}</span><div><h2>${esc(title)}</h2><p class="muted sm">${isNew ? 'Add a membership plan \u2014 it appears in checkout and promo eligibility straight away.' : 'Pricing, freeze limit, family quota and access.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('card')}</span><div><h2>${esc(title)}</h2><p class="muted sm">Pricing, freeze limit, family quota and access.</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
     <form class="dl-form" data-form="plan" data-id="${esc(name || '')}" autocomplete="off"><div class="dl-body f dsecs">
       <section class="dsec"><h4>Details</h4>
-        <label>Plan name *<input type="text" name="nm" value="${esc(t.name)}" maxlength="24" placeholder="e.g. Student, Corporate" ${isNew ? '' : 'readonly'}>${isNew ? '' : '<span class="hint">The name can\u2019t be changed after the plan is created.</span>'}</label></section>
+        <label>Plan name *<input type="text" name="nm" value="${esc(t.name)}" maxlength="24" placeholder="e.g. Student, Corporate" readonly><span class="hint">The name can\u2019t be changed after the plan is created.</span></label></section>
       <section class="dsec"><h4>Status</h4><div class="sr-row"><div><b>Active</b><div class="muted sm">Inactive plans are hidden from checkout, renewals and new classes. Current members keep their plan.</div></div><label class="sw2"><input type="checkbox" name="active" role="switch" data-act="plActive" ${planOn(t) ? 'checked' : ''} aria-label="Active"><i></i><span id="plActLbl" class="sw-t">${planOn(t) ? 'Active' : 'Inactive'}</span></label></div></section>
       <section class="dsec"><h4>Branch</h4><label>Available at<select name="branch">${branchOpts(t.branch || '', 'All branches')}</select><span class="hint">The plan is offered at this branch only. "All branches" offers it everywhere.</span></label></section>
       <section class="dsec"><h4>Pricing</h4>
-        <div class="pk-g2"><label>Monthly ($)<input type="number" name="monthly" min="1" step="0.01" value="${t.monthly}"></label><label>Yearly ($)<input type="number" name="yearly" min="1" step="0.01" value="${t.yearly}"></label></div>
-        <span class="hint">Yearly should not exceed 12\u00d7 the monthly price.</span></section>
-      <section class="dsec"><h4>Limits &amp; access</h4>
-        <div class="pk-g2"><label>Max freeze (days)<input type="number" name="freezeMax" min="1" value="${t.freezeMax}"></label><label>Max dependents<input type="number" name="maxDeps" min="0" value="${t.maxDeps}"></label></div>
+        <label>Billing cycle<select name="billingCycle">${opts(CYCLE_OPTS, t.billingCycle || 'BOTH')}</select></label>
+        <div class="pk-g2" style="margin-top:10px"><label>Monthly ($)<input type="number" name="monthly" min="1" step="0.01" value="${t.monthly}" ${planCycles(t).includes('Monthly') ? '' : 'disabled'}></label><label>Yearly ($)<input type="number" name="yearly" min="1" step="0.01" value="${t.yearly}" ${planCycles(t).includes('Yearly') ? '' : 'disabled'}></label></div>
+        <div class="pk-g2" style="margin-top:10px"><label>Joining fee ($)<input type="number" name="joiningFee" min="0" step="0.01" value="${joinFee(t)}"></label><label>Duration (days)<input type="number" name="durationDays" min="1" step="1" value="${t.durationDays || 30}"></label></div>
+        <span class="hint">Yearly should not exceed 12\u00d7 the monthly price. The joining fee is charged once, to new members. Duration is the days one monthly payment covers; a yearly payment covers 365 days.</span></section>
+      <section class="dsec"><h4>Limits &amp; family</h4>
+        <label>Max freeze (days)<input type="number" name="freezeMax" min="1" value="${t.freezeMax}"></label>
+        <div class="sr-row"><div><b>Family plan</b><div class="muted sm">Lets the main member add family members who share this plan.</div></div><label class="sw2"><input type="checkbox" name="isFamily" role="switch" ${isFamilyPlan(t) ? 'checked' : ''} aria-label="Family plan"><i></i></label></div>
+        <label>Max family seats<input type="number" name="maxDeps" min="1" step="1" value="${t.maxDeps || ''}" placeholder="e.g. 3" ${isFamilyPlan(t) ? '' : 'disabled'}></label>
         </section>
       <section class="dsec"><h4>Access entitlements</h4><div class="ent-rows">${FAC.map(f => entRow(t, f)).join('')}</div><div class="ent-act"><button type="button" class="btn" data-act="entNew">${ico('plus')}Add entitlement</button></div><div class="ent-add" hidden><input type="text" id="entName" maxlength="24" placeholder="New entitlement, e.g. Yoga Studio" aria-label="New entitlement name"><button type="button" class="btn primary" data-act="entAdd">Add</button></div><span class="hint">Enforced at the self-service card gate. Add-on and Optional need the member to have the add-on (member profile, Access). Family seats and freeze days are set under Limits.</span></section>
       <p class="err" data-err></p></div>
-    <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('plan.manage', `<button class="btn primary" type="submit">${isNew ? 'Create plan' : 'Save plan'}</button>`)}</span></footer></form></aside>`;
+    <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('plan.manage', `<button class="btn primary" type="submit">Save plan</button>`)}</span></footer></form></aside>`;
+}
+/* New plan: right drawer, same size and layout as Add new branch. */
+function dPlanAdd(t) {
+  const name = '', isNew = true, title = 'New plan';
+  return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right cs-drawer" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('card')}</span><div><h2>${esc(title)}</h2><p class="muted sm">${isNew ? 'Add a plan for checkout and promos.' : 'Update pricing, limits and access.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <form class="dl-form" data-form="plan" data-id="${esc(name || '')}" autocomplete="off"><div class="dl-body cs-db">
+      <div class="cs-sec">Plan details</div>
+      <div class="cs-g2"><label class="cs-f"><span>Plan name *</span><input type="text" name="nm" value="${esc(t.name)}" maxlength="24" placeholder="e.g. Student, Corporate" autocomplete="off" ${isNew ? '' : 'readonly'}></label><label class="cs-f"><span>Billing cycle</span><select name="billingCycle" data-noico>${opts(CYCLE_OPTS, t.billingCycle || 'BOTH')}</select></label></div>
+      ${isNew ? '' : '<div class="muted cs-s">The plan name can\u2019t be changed after it is created.</div>'}
+      <div class="cs-sec">Pricing</div>
+      <div class="cs-g2"><label class="cs-f"><span>Monthly ($) *</span><input type="number" name="monthly" min="1" step="0.01" value="${t.monthly}" autocomplete="off" ${planCycles(t).includes('Monthly') ? '' : 'disabled'}></label><label class="cs-f"><span>Yearly ($) *</span><input type="number" name="yearly" min="1" step="0.01" value="${t.yearly}" autocomplete="off" ${planCycles(t).includes('Yearly') ? '' : 'disabled'}></label></div>
+      <div class="cs-g2"><label class="cs-f"><span>Joining fee ($)</span><input type="number" name="joiningFee" min="0" step="0.01" value="${joinFee(t)}" autocomplete="off"></label><label class="cs-f"><span>Duration (days)</span><input type="number" name="durationDays" min="1" step="1" value="${t.durationDays || 30}" autocomplete="off"></label></div>
+      <div class="muted cs-s">Yearly can\u2019t exceed 12\u00d7 monthly. The price for a cycle you don\u2019t sell is greyed out. The joining fee is charged once, to new members. A yearly payment always covers 365 days.</div>
+      <div class="cs-sec">Family &amp; freeze</div>
+      <div class="cs-swr"><div><b>Family plan</b><div class="muted cs-s">The main member can add family members who share this plan.</div></div><label class="sw2"><input type="checkbox" name="isFamily" role="switch" ${isFamilyPlan(t) ? 'checked' : ''} aria-label="Family plan"><i></i></label></div>
+      <div class="cs-g2"><label class="cs-f"><span>Max family seats</span><input type="number" name="maxDeps" min="1" step="1" value="${t.maxDeps || ''}" placeholder="e.g. 3" ${isFamilyPlan(t) ? '' : 'disabled'} autocomplete="off"></label><label class="cs-f"><span>Max freeze (days)</span><input type="number" name="freezeMax" min="1" value="${t.freezeMax}" autocomplete="off"></label></div>
+      <div class="cs-sec">Access entitlements</div>
+      <div class="ent-rows">${FAC.map(f => entRow(t, f)).join('')}</div>
+      <div class="ent-act"><button type="button" class="btn small" data-act="entNew">${ico('plus')}Add entitlement</button></div><div class="ent-add" hidden><input type="text" id="entName" maxlength="24" placeholder="New entitlement, e.g. Yoga Studio" aria-label="New entitlement name"><button type="button" class="btn primary" data-act="entAdd">Add</button></div>
+      <div class="muted cs-s">Checked at the card gate. Add-on and Optional also need the add-on on the member\u2019s profile.</div>
+    </div>
+    <footer class="dl-foot cs-df"><span class="cs-err" data-err></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('plan.manage', `<button class="btn primary" type="submit">${isNew ? 'Create plan' : 'Save plan'}</button>`)}</span></footer></form></aside>`;
 }
 function mDelPromo(id) {
   const p = S.promos.find(x => x.id === id); if (!p) return '';
@@ -2414,10 +2569,10 @@ function render() {
   if (ui.profile && !(ui.tab === 'members' && member(ui.profile))) ui.profile = null;
   $('#page').innerHTML = ui.settingsPage ? pSettings() : ui.profile ? pProfile(ui.profile) : TABS_FN[ui.tab]();
   const m = ui.modal;
-  $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), delUsers: () => mDelUsers(), cancelClasses: () => mCancelClasses(), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPlans: () => mDelPlans(), delPromo: () => mDelPromo(m.id), delPromos: () => mDelPromos(), delDisc: () => mDelDisc(m.id), club: mClub, room: () => mRoom(m.id), delClub: () => mDelClub(m.id) }[m.type])() : '';
+  $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), delUsers: () => mDelUsers(), delBranches: () => mDelBranches(), delRooms: () => mDelRooms(), cancelClasses: () => mCancelClasses(), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPlans: () => mDelPlans(), delPromo: () => mDelPromo(m.id), delPromos: () => mDelPromos(), delDisc: () => mDelDisc(m.id), club: mClub, delClub: () => mDelClub(m.id) }[m.type])() : '';
   const dw = ui.drawer, dkey = dw ? dw.type + ':' + (dw.id || '') : null, droot = $('#drawerRoot'), dbody = droot.querySelector('.dl-body'), dscroll = dbody ? dbody.scrollTop : 0;
   droot.classList.toggle('still', !!dkey && dkey === ui.dkey); ui.dkey = dkey;
-  droot.innerHTML = dw ? (dw.type === 'manage' ? dManage(dw.id) : dw.type === 'class' ? dClass() : dw.type === 'plan' ? dPlan(dw.id) : dw.type === 'branch' ? dBranch(dw.id) : dw.type === 'promo' ? dPromo(dw.id) : dw.type === 'disc' ? dDisc(dw.id) : dw.type === 'assist' ? dAssist() : dUser(dw.id)) : '';
+  droot.innerHTML = dw ? (dw.type === 'manage' ? dManage(dw.id) : dw.type === 'class' ? dClass() : dw.type === 'plan' ? dPlan(dw.id) : dw.type === 'branch' ? dBranch(dw.id) : dw.type === 'room' ? dRoom(dw.id) : dw.type === 'promo' ? dPromo(dw.id) : dw.type === 'disc' ? dDisc(dw.id) : dw.type === 'assist' ? dAssist() : dUser(dw.id)) : '';
   if (dw && droot.classList.contains('still')) { const nb = droot.querySelector('.dl-body'); if (nb) nb.scrollTop = dscroll; }
   if (dw && ui.dfocus) { ui.dfocus = false; const f = $('#drawerRoot input'); if (f) f.focus(); }
   renderAuth(); applyCollapsed(); memSync();
@@ -2454,7 +2609,7 @@ document.addEventListener('click', ev => {
   const el = ev.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, id = el.dataset.id;
   switch (a) {
-    case 'tab': ui.tab = id; ui.settingsPage = false; ui.profile = null; ui.rosterId = null; ui.attId = null; ui.modal = null; closeNav(); render(); window.scrollTo(0, 0); break;
+    case 'tab': ui.brPage = null; ui.plPage = null; ui.tab = id; ui.settingsPage = false; ui.profile = null; ui.rosterId = null; ui.attId = null; ui.modal = null; closeNav(); render(); window.scrollTo(0, 0); break;
     case 'locked': toast(RBAC.needTab(id) + ' to open this tab.', 'info'); break;
     case 'pwShow': { const box = el.closest('.pwsec'), ins = box.querySelectorAll('input[name=pw], input[name=pw2]'), show = ins[0].type === 'password'; ins.forEach(i => { i.type = show ? 'text' : 'password'; }); el.querySelector('span').textContent = tr(show ? 'Hide' : 'Show'); el.setAttribute('aria-pressed', String(show)); break; }
     case 'pwToggle': { const i = el.parentElement.querySelector('input'); i.type = i.type === 'password' ? 'text' : 'password'; break; }
@@ -2552,8 +2707,8 @@ document.addEventListener('click', ev => {
     case 'cSelClear': ui.csel = {}; $('#cbody').innerHTML = classBody(); break;
     case 'cchip': ui.cchip = id; ui.cpage = 1; render(); break;
     case 'pview': ui.pview = id; render(); break;
-    case 'plOpen': { const o = ui.plopen || (ui.plopen = {}); if (o[id]) delete o[id]; else o[id] = true; render(); break; }
-    case 'plOpenAll': { const o = ui.plopen || (ui.plopen = {}), L = planList(), all = L.length && L.every(t => o[t.name]); L.forEach(t => { if (all) delete o[t.name]; else o[t.name] = true; }); render(); break; }
+    case 'plShow': ui.plPage = id; ui.modal = null; ui.drawer = null; render(); window.scrollTo(0, 0); break;
+    case 'plBack': ui.plPage = null; render(); window.scrollTo(0, 0); break;
     case 'plSel': { const sel = plsel(); sel[id] = !sel[id]; if (!sel[id]) delete sel[id]; pgRefresh('plans'); break; }
     case 'plSelAll': { const sel = plsel(), pg = pgSlice('plans', planList()).list, all = pg.length && pg.every(t => sel[t.name]); pg.forEach(t => { if (all) delete sel[t.name]; else sel[t.name] = true; }); pgRefresh('plans'); break; }
     case 'plSelDelAsk': { if (!can('plan.manage')) return toast(RBAC.needAction('plan.manage'), 'err'); if (!plDeletable().length) return toast('None of the selected plans can be deleted.', 'err'); openModal('delPlans'); break; }
@@ -2581,7 +2736,7 @@ document.addEventListener('click', ev => {
     case 'attList': if (can('roster.view')) { ui.modal = null; ui.rosterId = null; ui.attId = id; ui.atq = ''; if (RBAC.tabAllowed(S.role, 'bookings')) ui.tab = 'bookings'; render(); window.scrollTo(0, 0); } break;
     case 'attendCell': { if (!can('attendance.mark')) return toast(RBAC.needAction('attendance.mark'), 'err'); const [sid, mid] = id.split('|'), x = session(sid); if (!x || x.cancelled || x.date > TODAY || !x.booked.includes(mid)) return; const v = x.att[mid]; if (!v) x.att[mid] = 'present'; else if (v === 'present') x.att[mid] = 'noshow'; else delete x.att[mid]; save(); attRefresh(); break; }
     case 'rosterBack': ui.rosterId = null; ui.attId = null; render(); window.scrollTo(0, 0); break;
-    case 'ptab': ui.ptab = id; render(); break;
+    case 'ptab': ui.ptab = id; ui.plPage = null; render(); break;
     case 'mtab': if (id === 'requests' && !can('freeze.approve')) break; ui.mtab = id; render(); break;
     
     case 'memSample': if (can('member.import')) memSampleXlsx(); break;
@@ -2632,17 +2787,31 @@ document.addEventListener('click', ev => {
       notify('user', 'Permissions updated', n + ' change' + (n === 1 ? '' : 's') + ' applied to Front Desk / Coach'); ui.perm = null; toast('Permissions saved and applied.'); render(); break; }
     case 'permDiscard': ui.perm = null; render(); break;
     case 'permDefaults': if (can('user.manage')) { ui.perm = RBAC.clone(RBAC.DEFAULTS); render(); } break;
+    case 'brRoomAdd': { const box = $('#brRooms'); if (box) { box.insertAdjacentHTML('beforeend', brRoomRow()); const r = box.lastElementChild.querySelector('.rr-nm'); if (r) r.focus(); } break; }
+    case 'brRoomDel': { const r = el.closest('[data-rrow]'); if (r) r.remove(); break; }
+    case 'bSel': { const sel = bsel(); sel[id] = !sel[id]; if (!sel[id]) delete sel[id]; pgRefresh('branches'); const e = document.querySelector('#bbody input[data-act="bSel"][data-id="' + id + '"]'); if (e && e.focus) e.focus(); break; }
+    case 'bSelAll': { const sel = bsel(), pg = pgSlice('branches', branchList()).list, all = pg.length && pg.every(b => sel[b.id]); pg.forEach(b => { if (all) delete sel[b.id]; else sel[b.id] = true; }); pgRefresh('branches'); break; }
+    case 'bSelDelAsk': { if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); if (!bDeletable().length) return toast('None of the selected branches can be deleted. The primary branch, and branches still in use, are protected.', 'err'); openModal('delBranches'); break; }
+    case 'branchesDel': { if (!can('club.manage')) return; const list = bDeletable(); if (!list.length) return; const ids = new Set(list.map(b => b.id)); S.branches = S.branches.filter(x => !ids.has(x.id)); ui.bsel = {}; notify('user', list.length + ' branches deleted', list.map(b => b.name).join(', ')); toast(list.length + ' branch' + (list.length === 1 ? '' : 'es') + ' deleted.'); ui.modal = null; render(); break; }
+    case 'rSel': { const sel = rsel(); sel[id] = !sel[id]; if (!sel[id]) delete sel[id]; pgRefresh('rooms'); const e = document.querySelector('#rmbody input[data-act="rSel"][data-id="' + id + '"]'); if (e && e.focus) e.focus(); break; }
+    case 'rSelAll': { const sel = rsel(), pg = pgSlice('rooms', roomList()).list, all = pg.length && pg.every(r => sel[r.id]); pg.forEach(r => { if (all) delete sel[r.id]; else sel[r.id] = true; }); pgRefresh('rooms'); break; }
+    case 'rSelDelAsk': { if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); if (!rDeletable().length) return toast('None of the selected rooms can be deleted. Rooms with class sessions are protected.', 'err'); openModal('delRooms'); break; }
+    case 'roomsDel': { if (!can('club.manage')) return; const b = S.branches.find(x => x.id === ui.brPage), list = rDeletable(); if (!b || !list.length) return; const ids = new Set(list.map(r => r.id)); b.rooms = b.rooms.filter(r => !ids.has(r.id)); ui.rsel = {}; audit('Club', 'Rooms deleted', list.length + ' room' + (list.length === 1 ? '' : 's') + ' \u00b7 ' + b.name); toast(list.length + ' room' + (list.length === 1 ? '' : 's') + ' deleted.'); ui.modal = null; render(); break; }
     case 'brTog': ui.brCol = Object.assign({}, ui.brCol, { [id]: !(ui.brCol || {})[id] }); render(); break;
     case 'clubEdit': if (can('club.manage')) openModal('club', ''); break;
     case 'brNew': if (can('club.manage')) { ui.modal = null; ui.drawer = { type: 'branch', id: '' }; ui.dfocus = true; render(); } break;
+    case 'brRooms': ui.modal = null; ui.drawer = null; ui.brPage = id; ui.rmq = ''; ui.rmst = 'all'; ui.rsel = {}; pgReset('rooms'); render(); window.scrollTo(0, 0); break;
+    case 'brBack': ui.brPage = null; render(); window.scrollTo(0, 0); break;
     case 'brEdit': if (can('club.manage')) { ui.modal = null; ui.drawer = { type: 'branch', id }; ui.dfocus = true; render(); } break;
     case 'brDelAsk': { const b = S.branches.find(x => x.id === id); if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); if (!b || b.primary || S.branches.length <= 1) return toast(b && b.primary ? 'The primary branch can\u2019t be deleted. Set another branch as primary first.' : 'At least one branch is required.', 'err'); { const u = branchUse(id); if (u) return toast(u, 'err'); } openModal('delClub', 'b:' + id); break; }
     case 'brPrimary': { if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); const b = S.branches.find(x => x.id === id); if (!b || b.primary) return; setPrimary(b); toast(b.name + ' is now the primary branch.'); render(); break; }
     case 'brDel': { if (!can('club.manage')) return; const b = S.branches.find(x => x.id === id); if (!b || b.primary) { ui.modal = null; render(); return; } { const u = branchUse(id); if (u) { ui.modal = null; render(); return toast(u, 'err'); } } S.branches = S.branches.filter(x => x.id !== id); notify('user', 'Branch deleted', b.name); ui.modal = null; render(); break; }
-    case 'rmNew': if (can('club.manage')) openModal('room', id + '|'); break;
-    case 'rmEdit': if (can('club.manage')) openModal('room', id); break;
+    case 'rmNew': if (can('club.manage')) { ui.modal = null; ui.drawer = { type: 'room', id: (id || '') + '|' }; ui.dfocus = true; render(); } break;
+    case 'rmEdit': if (can('club.manage')) { ui.modal = null; ui.drawer = { type: 'room', id }; ui.dfocus = true; render(); } break;
     case 'rmDelAsk': if (!can('club.manage')) { toast(RBAC.needAction('club.manage'), 'err'); break; } { const [bq, rq] = id.split('|'), rm = ((S.branches.find(x => x.id === bq) || { rooms: [] }).rooms.find(x => x.id === rq)) || null, u = rm ? roomUse(rm.name) : ''; if (u) { toast(u, 'err'); break; } } openModal('delClub', 'r:' + id); break;
     case 'rmDel': { if (!can('club.manage')) return; const [bid, rid] = id.split('|'), b = S.branches.find(x => x.id === bid); if (b) { const r = b.rooms.find(x => x.id === rid); { const u = r ? roomUse(r.name) : ''; if (u) { ui.modal = null; render(); return toast(u, 'err'); } } b.rooms = b.rooms.filter(x => x.id !== rid); if (r) notify('user', 'Room deleted', r.name + ' \u00b7 ' + b.name); } ui.modal = null; render(); break; }
+    case 'bnone': break;
+    case 'brOpenTog': { if (!can('club.manage')) return; const b = S.branches.find(x => x.id === id); if (!b) break; b.open = !b.open; audit('Club', b.open ? 'Branch opened' : 'Branch closed', b.name, null, ['-open: ' + !b.open, '+open: ' + b.open]); toast(b.name + (b.open ? ' is now open.' : ' is now closed.')); render(); break; }
     case 'rmTog': { if (!can('club.manage')) return; const [bid, rid] = id.split('|'), r = (S.branches.find(x => x.id === bid) || { rooms: [] }).rooms.find(x => x.id === rid); if (r) { r.state = r.state === 'maintenance' ? 'active' : 'maintenance'; audit('Club', r.state === 'maintenance' ? 'Room set to Maintenance' : 'Room set to Active', r.name, null, ['-state: ' + (r.state === 'maintenance' ? 'active' : 'maintenance'), '+state: ' + r.state]); toast(r.name + ' set to ' + (r.state === 'maintenance' ? 'Maintenance.' : 'Active.')); render(); } break; }
     case 'planTog': { if (!can('plan.manage')) return; const t = tier(id); if (!t) break; if (planOn(t) && S.tiers.filter(planOn).length <= 1) { toast('At least one plan must stay active.', 'err'); render(); break; } t.active = !planOn(t); audit('Plans & promos', t.active ? 'Plan turned on' : 'Plan turned off', t.name, null, ['-active: ' + !t.active, '+active: ' + t.active]); toast(t.name + (t.active ? ' is active \u2014 available at checkout.' : ' is inactive \u2014 hidden from checkout.'), 'info'); render(); break; }
     case 'plActive': { const l = $('#plActLbl'); if (l) l.textContent = el.checked ? 'Active' : 'Inactive'; break; }
@@ -2674,6 +2843,7 @@ document.addEventListener('click', ev => {
       const i = $('#modalRoot .cat-modal input[name=name]'); if (i) i.focus(); break;
     }
     case 'catClose': $('#modalRoot').innerHTML = ''; break;
+    case 'entLbl': { const row = el.closest('.ent-row'); row.classList.add('open'); const n = row.querySelector('.ent-note'); if (n) n.focus(); break; }
     case 'entNew': { if (!can('plan.manage')) return toast(RBAC.needAction('plan.manage'), 'err'); const row = el.closest('form').querySelector('.ent-add'); row.hidden = !row.hidden; if (!row.hidden) row.querySelector('input').focus(); break; }
     case 'entAdd': { if (!can('plan.manage')) return; const fm = el.closest('form'), inp = fm.querySelector('#entName'), name = inp.value.trim().replace(/\s+/g, ' ');
       if (!name) return err(fm, 'Enter an entitlement name.');
@@ -2935,23 +3105,36 @@ document.addEventListener('submit', ev => {
     if (!ad) return err(f, 'City / address is required.');
     if (!(E.wd0.value && E.wd1.value && E.we0.value && E.we1.value)) return err(f, 'Enter opening and closing times.');
     if (E.wd1.value <= E.wd0.value || E.we1.value <= E.we0.value) return err(f, 'Closing time must be after opening time.');
-    const data = { name: nm, address: ad, phone: E.phone.value.trim(), wd: [E.wd0.value, E.wd1.value], we: [E.we0.value, E.we1.value], khqr: E.khqr.value.trim(), open: E.open.checked };
+    const newRooms = [];
+    if (!b) {
+      for (const row of f.querySelectorAll('[data-rrow]')) {
+        const rn = row.querySelector('.rr-nm').value.trim(), rx = row.querySelector('.rr-mx').value.trim();
+        if (!rn && !rx) continue;
+        if (!rn) return err(f, 'Enter a name for each room, or remove the empty row.');
+        if (newRooms.some(x => x.name.toLowerCase() === rn.toLowerCase())) return err(f, 'Two rooms are named "' + rn + '". Room names must be different.');
+        if (rx && !(/^\d+$/.test(rx) && +rx >= 1)) return err(f, 'Capacity for "' + rn + '" must be a whole number of at least 1, or empty for unlimited.');
+        newRooms.push({ name: rn, type: row.querySelector('.rr-ty').value, max: rx ? +rx : null });
+      }
+    }
+    const data = { name: nm, address: ad, phone: E.phone.value.trim(), wd: [E.wd0.value, E.wd1.value], we: [E.we0.value, E.we1.value], khqr: E.khqr ? E.khqr.value.trim() : (b ? b.khqr || '' : ''), open: E.open ? E.open.checked : (b ? b.open : true) };
     const wantPrimary = !!(E.primary && E.primary.checked && !(b && b.primary));
-    if (b) { Object.assign(b, data); audit('Club', 'Branch details updated', nm); if (wantPrimary) setPrimary(b); toast(nm + (wantPrimary ? ' saved and set as primary.' : ' saved.')); } else { const nb = Object.assign({ id: 'B-' + (S.seq.branch++), primary: false, rooms: [] }, data); S.branches.push(nb); notify('user', 'Branch added', nm); if (wantPrimary) setPrimary(nb); toast(nm + (wantPrimary ? ' added as the primary branch.' : ' added.')); }
+    if (b) { Object.assign(b, data); audit('Club', 'Branch details updated', nm); if (wantPrimary) setPrimary(b); toast(nm + (wantPrimary ? ' saved and set as primary.' : ' saved.')); } else { const nb = Object.assign({ id: 'B-' + (S.seq.branch++), primary: false, rooms: [] }, data); newRooms.forEach(r => nb.rooms.push({ id: 'R-' + (S.seq.room++), name: r.name, type: r.type, max: r.max, state: 'active', created: TODAY })); S.branches.push(nb); if (newRooms.length) audit('Club', 'Rooms added', newRooms.length + ' room' + (newRooms.length === 1 ? '' : 's') + ' \u00b7 ' + nm); notify('user', 'Branch added', nm); if (wantPrimary) setPrimary(nb); toast(nm + (wantPrimary ? ' added as the primary branch.' : ' added.')); }
     ui.modal = null; ui.drawer = null; render(); return;
   }
   if (k === 'room') {
     if (!can('club.manage')) return;
-    const [bid, rid] = f.dataset.id.split('|'), b = S.branches.find(x => x.id === bid), r = rid ? b.rooms.find(x => x.id === rid) : null, nm = E.nm.value.trim(), unl = !!(E.unl && E.unl.checked), mx = unl ? null : +E.max.value;
+    const [bid0, rid] = f.dataset.id.split('|'), bid = bid0 || (E.branch ? E.branch.value : ''), b = S.branches.find(x => x.id === bid), r = rid ? b.rooms.find(x => x.id === rid) : null, nm = E.nm.value.trim(), unl = !!(E.unl && E.unl.checked), mx = unl ? null : +E.max.value;
     if (!nm) return err(f, 'Room name is required.');
     if (b.rooms.some(x => x.name.toLowerCase() === nm.toLowerCase() && (!r || x.id !== r.id))) return err(f, 'That room already exists in this branch.');
     if (!unl && !(Number.isInteger(mx) && mx >= 1)) return err(f, 'Max capacity must be a whole number of at least 1, or turn on Unlimited.');
-    if (r) Object.assign(r, { name: nm, type: E.type.value, max: mx }); else b.rooms.push({ id: 'R-' + (S.seq.room++), name: nm, type: E.type.value, max: mx, state: 'active' });
-    audit('Club', r ? 'Room updated' : 'Room added', nm + ' \u00b7 ' + b.name); toast(nm + (r ? ' saved.' : ' added.')); ui.modal = null; render(); return;
+    if (r) Object.assign(r, { name: nm, type: E.type.value, max: mx }); else b.rooms.push({ id: 'R-' + (S.seq.room++), name: nm, type: E.type.value, max: mx, state: 'active', created: TODAY });
+    audit('Club', r ? 'Room updated' : 'Room added', nm + ' \u00b7 ' + b.name); toast(nm + (r ? ' saved.' : ' added.')); ui.modal = null; ui.drawer = null; render(); return;
   }
   if (k === 'plan') {
     if (!can('plan.manage')) return;
-    const isNew = !f.dataset.id, t = isNew ? null : tier(f.dataset.id), mo = +E.monthly.value, yr = +E.yearly.value, nm = E.nm.value.trim();
+    const isNew = !f.dataset.id, t = isNew ? null : tier(f.dataset.id), cyc = E.billingCycle ? E.billingCycle.value : ((t && t.billingCycle) || 'BOTH'), nm = E.nm.value.trim();
+    let mo = +E.monthly.value, yr = +E.yearly.value;
+    if (cyc === 'MONTHLY') yr = round2(mo * 12); else if (cyc === 'YEARLY') mo = round2(yr / 12);
     if (isNew) {
       if (nm.length < 2) return err(f, 'Plan name must be at least 2 characters.');
       if (S.tiers.some(x => x.name.toLowerCase() === nm.toLowerCase())) return err(f, 'A plan with that name already exists.');
@@ -2959,13 +3142,18 @@ document.addEventListener('submit', ev => {
     if (!(mo > 0 && yr > 0)) return err(f, 'Prices must be greater than zero.');
     if (yr > mo * 12) return err(f, 'Yearly price should not exceed 12\u00d7 monthly.');
     if (!(+E.freezeMax.value >= 1)) return err(f, 'Max freeze must be at least 1 day.');
-    if (!(+E.maxDeps.value >= 0)) return err(f, 'Max dependents cannot be negative.');
+    const fam = E.isFamily.checked, seats = fam ? Math.floor(+E.maxDeps.value) : 0, jf = +E.joiningFee.value, dd = Math.floor(+E.durationDays.value);
+    if (!(jf >= 0)) return err(f, 'Joining fee cannot be negative.');
+    if (!(dd >= 1)) return err(f, 'Duration must be at least 1 day.');
+    if (fam && !(seats >= 1)) return err(f, 'Enter how many family seats the plan allows.');
+    if (!isNew && seats < S.members.filter(x => x.parentId && x.tier === t.name).reduce((mx, x, _, a) => Math.max(mx, a.filter(y => y.parentId === x.parentId && y.tier === t.name).length), 0)) return err(f, 'A family on this plan already has more members than that. Remove them first or allow more seats.');
     const ent = {}; for (const fc of FAC) { const mode = E['mode_' + fc.k].value, lim = Math.floor(+E['lim_' + fc.k].value), note = E['note_' + fc.k].value.trim(); if (mode === 'limited' && !(lim >= 1)) return err(f, `Enter a limit for ${fc.n}.`); ent[fc.k] = Object.assign({ mode }, mode === 'limited' ? { limit: lim, per: E['per_' + fc.k].value } : {}, note ? { note } : {}); }
     const pb = E.branch ? E.branch.value : ''; if (pb && !S.branches.some(b => b.id === pb)) return err(f, 'Choose a valid branch.');
     if (pb && !isNew) { const other = S.members.filter(x => !x.parentId && x.tier === t.name && (x.branch || primaryBranch().id) !== pb).length; if (other) return err(f, other + ' member' + (other === 1 ? '' : 's') + ' in other branches still use this plan. Move them first or keep it available at all branches.'); }
-    if (!E.active.checked && S.tiers.filter(x => planOn(x) && x !== t).length < 1) return err(f, 'At least one plan must stay active.');
-    const data = { active: E.active.checked, branch: pb, monthly: mo, yearly: yr, freezeMax: +E.freezeMax.value, maxDeps: Math.floor(+E.maxDeps.value), ent, courts: !['none', 'addon'].includes(ent.courts.mode) };
-    if (isNew) { S.tiers.push(Object.assign({ name: nm }, data)); notify('plan', 'Plan created', nm + ' \u00b7 ' + money(mo) + '/mo'); toast(nm + ' plan created.'); }
+    const actOn = E.active ? E.active.checked : (isNew ? true : planOn(t));
+    if (!actOn && S.tiers.filter(x => planOn(x) && x !== t).length < 1) return err(f, 'At least one plan must stay active.');
+    const data = { active: actOn, branch: pb, billingCycle: cyc, monthly: mo, yearly: yr, freezeMax: +E.freezeMax.value, joiningFee: jf, durationDays: dd, isFamily: fam, maxDeps: seats, ent, courts: !['none', 'addon'].includes(ent.courts.mode) };
+    if (isNew) { S.tiers.push(Object.assign({ name: nm, created: TODAY }, data)); notify('plan', 'Plan created', nm + ' \u00b7 ' + money(mo) + '/mo'); toast(nm + ' plan created.'); }
     else { const was = t.monthly != null ? t.monthly : t.price; Object.assign(t, data); audit('Plans & promos', 'Plan updated', t.name + ' \u00b7 ' + money(mo) + ' / month', null, was != null && was !== mo ? ['-price: ' + money(was) + ' / month', '+price: ' + money(mo) + ' / month'] : undefined); toast(t.name + ' plan saved.'); }
     ui.modal = null; ui.drawer = null; render(); return;
   }
@@ -3040,6 +3228,9 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'qbq') { ui.qb.q = ev.target.value; $('#qbList').innerHTML = qbMembers(); return; }
   if (ev.target.id === 'renewQ') { ui.renewQ = ev.target.value; ui.renewIdx = 0; $('#renewList').innerHTML = renewOptions(); return; }
   if (ev.target.id === 'aq') { ui.aq = ev.target.value; pgReset('audit'); pgRefresh('audit'); return; }
+  if (ev.target.id === 'rmq') { ui.rmq = ev.target.value; pgReset('rooms'); pgRefresh('rooms'); return; }
+  if (ev.target.id === 'bq') { ui.bq = ev.target.value; pgReset('branches'); pgRefresh('branches'); return; }
+  if (ev.target.id === 'fpq') { ui.fpq = ev.target.value; pgReset('fzpend'); pgRefresh('fzpend'); return; }
   if (ev.target.id === 'fq') { ui.fq = ev.target.value; pgReset('freeze'); pgRefresh('freeze'); return; }
   if (ev.target.id === 'xq') { ui.xq = ev.target.value; pgReset('access'); pgRefresh('access'); return; }
   if (ev.target.id === 'cq') { ui.cq = ev.target.value; ui.cpage = 1; $('#cbody').innerHTML = classBody(); const cc = $('#cchips'); if (cc) cc.innerHTML = chipsHtml(); return; }
@@ -3057,16 +3248,21 @@ document.addEventListener('input', ev => {
 });
 document.addEventListener('change', ev => {
   const t = ev.target;
+  if (t.name === 'billingCycle') { const fm = t.closest('form'), m = fm.querySelector('input[name=monthly]'), y = fm.querySelector('input[name=yearly]'); if (m) m.disabled = t.value === 'YEARLY'; if (y) y.disabled = t.value === 'MONTHLY'; return; }
+  if (t.name === 'isFamily') { const fi = t.closest('form').querySelector('input[name=maxDeps]'); if (fi) { fi.disabled = !t.checked; if (t.checked && !(+fi.value >= 1)) fi.value = 2; if (!t.checked) fi.value = ''; } return; }
   if (t.name === 'unl' && t.closest('form[data-form=room]')) { const mi = t.closest('form').querySelector('input[name=max]'); mi.disabled = t.checked; if (t.checked) mi.value = ''; return; }
   if (t.id === 'roleSel') { setRole(t.value); return; }
   if (t.id === 'pfrom' || t.id === 'pto') { if (t.value) { ui[t.id] = t.value; pgReset('shift'); render(); } return; }
   if (t.id === 'xev' || t.id === 'xrs') { ui[t.id] = t.value; pgReset('access'); pgRefresh('access'); return; }
-  if (t.name && t.name.startsWith('mode_') && t.closest('.ent-row')) { const row = t.closest('.ent-row'), on = t.value === 'limited', li = row.querySelector('input[type=number]'); li.disabled = !on; row.querySelector('select[name^=per_]').disabled = !on; if (on && !li.value) li.value = 2; return; }
+  if (t.name && t.name.startsWith('mode_') && t.closest('.ent-row')) { const row = t.closest('.ent-row'), on = t.value === 'limited', li = row.querySelector('input[type=number]'); li.disabled = !on; row.classList.toggle('lm', on); row.classList.toggle('no', t.value === 'none'); row.querySelector('select[name^=per_]').disabled = !on; if (on && !li.value) li.value = 2; return; }
   if (t.id === 'cancelCode') { ui.cancelCode = t.value; return; }
   if (t.id === 'ccoach' || t.id === 'cstatus' || t.id === 'ctype') { ui[t.id] = t.value; ui.cpage = 1; $('#cbody').innerHTML = classBody(); const cc = $('#cchips'); if (cc) cc.innerHTML = chipsHtml(); return; }
   if (t.dataset.cf && ui.cf) { const k = t.dataset.cf, prev = ui.cf[k]; ui.cf[k] = t.value; if (k === 'date') { const span = ui.cf.endDate && prev ? Math.max(0, Math.round((new Date(ui.cf.endDate + 'T00:00:00') - new Date(prev + 'T00:00:00')) / 864e5)) : 0; ui.cf.endDate = addDays(t.value, span); if (!ui.cf.recur) ui.cf.endDate = t.value; }
     if (k === 'endDate') { if (!t.value || t.value < ui.cf.date) ui.cf.endDate = ui.cf.date; if (ui.cf.endDate > ui.cf.date && !ui.cf.recur) { ui.cf.recur = true; ui.cf.days = [new Date(ui.cf.date + 'T00:00:00').getDay()]; } else if (ui.cf.endDate === ui.cf.date) ui.cf.recur = false; rerenderDrawer(); return; } if (k === 'branch') { const rs = classRooms(t.value), cs = branchCoaches(t.value); ui.cf.room = rs[0] || ''; if (!cs.includes(ui.cf.coach)) ui.cf.coach = cs[0] || ''; ui.cf.plans = ui.cf.plans.filter(p => { const tt = tier(p); return tt && tierAt(tt, t.value); }); if (!ui.cf.plans.length) ui.cf.plans = S.tiers.filter(tt => tierAt(tt, t.value)).map(tt => tt.name); rerenderDrawer(); return; }
     if (['coach', 'room', 'date', 'endDate', 'start', 'end', 'cap'].includes(k)) rerenderDrawer(); return; }
+  if (t.id === 'rmst') { ui.rmst = t.value; pgReset('rooms'); pgRefresh('rooms'); return; }
+  if (t.id === 'bst') { ui.bst = t.value; pgReset('branches'); pgRefresh('branches'); return; }
+  if (t.id === 'brm') { ui.brm = t.value; pgReset('branches'); pgRefresh('branches'); return; }
   if (t.id === 'acat' || t.id === 'arole') { ui[t.id] = t.value; pgReset('audit'); pgRefresh('audit'); return; }
   if (t.name === 'cat' && t.closest && t.closest('#catRow')) { t.closest('#catRow').classList.toggle('no-pm', t.value !== 'bank'); const h = $('#catHint'); if (h) h.textContent = catDesc(t.value); return; }
   if (t.id === 'ptype') { ui.ptype = t.value; pgReset('promos'); pgRefresh('promos'); return; }

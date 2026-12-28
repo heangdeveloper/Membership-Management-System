@@ -56,7 +56,7 @@
   var NAME_ICO = { branch: 'pin', loc: 'pin', room: 'pin', coach: 'users', member: 'users', rel: 'users', keep: 'users', term: 'cal', method: 'card', cat: 'tag', promo: 'tag', disc: 'tag', plan: 'card', type: 'list', fac: 'star', role: 'shield', status: 'info', per: 'clock', why: 'info' };
   var WORD_ICO = [[/^cash\b/, 'cash'], [/khqr/, 'qrcode'], [/bank/, 'bank'], [/^card\b|credit/, 'card'], [/^not included|^none\b|inactive|cancel|denied|expired|^no (promo|external)/, 'x'], [/^active\b|^included\b|^paid\b/, 'check'], [/^(add-on|optional)|^custom/, 'plus'], [/^unlimited|^priority|^platinum|^gold/, 'star'], [/limited|quota|scheduled|in progress|pending|per (week|month)/, 'clock'], [/completed|done/, 'tick'], [/month|year|annual|week|billing|daily|\bday\b/, 'cal'], [/admin/, 'shield'], [/front desk|desk/, 'userplus'], [/coach|trainer/, 'users'], [/^class/, 'cal'], [/court|tennis/, 'star'], [/^(all|any) /, 'list']];
   function iconFor(sel, o) {
-    var fn = window.APP_ICON; if (!fn) return '';
+    var fn = window.APP_ICON; if (!fn || sel.hasAttribute('data-noico')) return '';
     var n = o.ico || sel.getAttribute('data-ico');
     if (!n) { var lb = String(o.label || '').trim().toLowerCase(); for (var i = 0; i < WORD_ICO.length; i++) if (WORD_ICO[i][0].test(lb)) { n = WORD_ICO[i][1]; break; } }
     if (!n) { var nm = String(sel.name || sel.getAttribute('data-cf') || sel.getAttribute('data-ob') || sel.id || '').toLowerCase().replace(/^(mode|per|lim|note)_.*/, 'mode'); n = NAME_ICO[nm] || null; }

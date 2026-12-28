@@ -3476,3 +3476,225 @@ tr.pl-det > td { background: var(--secondary); padding: 14px 16px 16px 40px !imp
 .ai-foot { border-top: 1px solid var(--border); padding: 12px 20px 16px; display: grid; gap: 10px; }
 .ai-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ai-form { display: flex; gap: 8px; } .ai-form input { flex: 1; min-width: 0; }
+.fz-over { color: #b42318; font-weight: 600; }
+[data-theme="dark"] .fz-over { color: #fca5a5; }
+
+/* Club Branches & Rooms datatable */
+.bt-table td.bt-x, .bt-table th.bt-x { width: 44px; padding-right: 0; }
+.bt-table .bt-ad { max-width: 320px; }
+.bt-table tr.bt-open > td { background: var(--secondary); border-bottom-color: transparent; }
+.bt-table tr.bt-det > td { background: var(--secondary); padding: 4px 18px 18px 58px; }
+.bt-dg { display: grid; gap: 14px; }
+.bt-dg .meta4s { margin: 0; }
+.bt-dg .rooms-ph { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bt-rooms { border: 1px solid var(--border); border-radius: 8px; background: var(--card); overflow: hidden; }
+.bt-rooms tr.mt td { opacity: .8; }
+.bt-all, .toolbar [data-act="brNew"] { margin-left: auto; }
+.bt-all svg { transition: transform .15s; }
+
+/* Drawer field labels stay readable in dark mode (shared by Create class and branch drawers) */
+[data-theme="dark"] .cs-f { color: var(--foreground); }
+
+.cs-f textarea { width: 100%; font-weight: 400; box-sizing: border-box; display: block; height: 64px; min-height: 64px; resize: none; line-height: 1.45; padding: 9px 10px; scrollbar-width: thin; }
+.cs-f textarea::placeholder { color: var(--muted); }
+
+/* Branch with no rooms yet: quick visual flag in the Rooms column */
+.bt-nr { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #fef3c7; color: #92400e; }
+[data-theme="dark"] .bt-nr { background: rgba(245, 158, 11, .16); color: #fcd34d; }
+
+/* Add new branch: optional room rows (name, type, capacity, remove) */
+.br-rooms { display: flex; flex-direction: column; gap: 10px; }
+.br-rooms:empty { display: none; }
+.br-rr { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto; gap: 10px; align-items: end; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; }
+.br-rr .ib { margin-bottom: 2px; }
+.br-add { align-self: flex-start; }
+@media (max-width: 560px) { .br-rr { grid-template-columns: 1fr 1fr; } .br-rr .ib { justify-self: end; } }
+
+/* Rooms: its own card under the branches table */
+.bt-rcard { margin-top: 16px; }
+.bt-rh { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px 0; }
+.bt-rh h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.bt-rcard .toolbar { padding-top: 10px; }
+
+/* Click a branch row to filter the Rooms table below */
+.bt-table tbody tr[data-act="brRooms"] { cursor: pointer; }
+.bt-table tbody tr[data-act="brRooms"]:hover > td { background: var(--secondary); }
+.bt-table tbody tr.bt-sel > td { background: var(--accent-soft); }
+.bt-table tbody tr.bt-sel > td:first-child { box-shadow: inset 3px 0 0 var(--primary); }
+.bt-rh { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.bt-rh > div { display: flex; flex-direction: column; gap: 2px; }
+
+/* Branches table: checkbox column centered, every row aligned on the same middle line */
+.bt-table .mt-cb { width: 44px; text-align: center; padding-left: 0; padding-right: 0; cursor: pointer; }
+.bt-table .mt-cb input { display: block; margin: 0 auto; accent-color: var(--primary); cursor: pointer; }
+.bt-table tbody td { vertical-align: middle; }
+
+/* Branches selection bar: sits exactly over the table header, checkbox stays on the same spot (no jump) */
+.bt-bar { height: 38px; padding-right: 12px; }
+.bt-bar .cs-hsel-cb { width: 40px; padding: 0; justify-content: center; }
+.bt-table .mt-cb { width: 40px; }
+.bt-table .mt-cb input, .bt-bar .cs-hsel-cb input { margin: 0; flex: none; }
+.bt-table .mt-cb input { margin: 0 auto; }
+
+/* Branches: header row and selection bar share one fixed height, so the highlight always covers the whole header */
+.cs-tw:has(.bt-table) { --bt-h: 40px; }
+.bt-table thead th { height: var(--bt-h, 40px); box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+.bt-bar { height: var(--bt-h, 40px); }
+
+.br-rh { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+/* Branch rooms page */
+.br-back { margin-bottom: 12px; }
+.br-title { margin: 0; font-size: 20px; font-weight: 700; color: var(--foreground); }
+.rl-t { padding: 2px 8px; border-radius: 999px; background: var(--secondary); color: var(--foreground); font-weight: 600; font-size: 11.5px; }
+
+/* Rooms page: coloured Back button */
+.br-backbtn { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 14px 0 10px; border: 1px solid color-mix(in srgb, var(--primary) 35%, transparent); border-radius: 8px; background: var(--accent-soft); color: var(--accent-soft-fg, var(--primary)); font-size: 13px; font-weight: 600; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+.br-backbtn:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.br-backbtn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.br-backbtn .br-ar { display: inline-flex; transform: rotate(180deg); }
+.br-backbtn svg { width: 14px; height: 14px; }
+.br-back { margin-bottom: 14px; }
+
+/* Rooms page: Add Room pinned to the right of the toolbar */
+.toolbar [data-act="rmNew"] { margin-left: auto; }
+
+/* Branch drawer Status: one compact group, rows split by a hairline */
+.cs-swg { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.cs-swg .cs-swr { border: 0; border-radius: 0; padding: 12px 14px; }
+.cs-swg .cs-swr + .cs-swr { border-top: 1px solid var(--border); }
+.cs-swg .cs-swr b { font-size: 13.5px; font-weight: 600; }
+
+/* Dashboard: Renewals due as a clean area chart */
+.ac { display: flex; flex-direction: column; gap: 8px; }
+.ac-plot { position: relative; height: 180px; }
+.ac-plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.ac-b { stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ac-l { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; animation: acDraw 1s .1s cubic-bezier(.4, 0, .2, 1) forwards; }
+.ac-a { opacity: 0; animation: acFade .9s .35s ease forwards; }
+.ac-p { position: absolute; width: 0; height: 0; opacity: 0; animation: acPop .45s calc(.5s + var(--i) * .07s) cubic-bezier(.2, .9, .3, 1.2) forwards; }
+.ac-p i { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--card); border: 2px solid var(--accent); box-sizing: border-box; transition: transform .15s; }
+.ac-p b { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+.ac-p.pk i { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent); }
+.ac-p.pk b { color: var(--foreground); font-weight: 700; }
+.ac-p.z i { border-color: var(--border-strong, var(--border)); }
+.ac-p.z b { opacity: .6; }
+.ac-p:hover i { transform: scale(1.4); }
+.ac-p:hover b { color: var(--foreground); }
+.ac-x { display: grid; font-size: 12px; color: var(--muted); text-align: center; }
+@keyframes acDraw { to { stroke-dashoffset: 0; } }
+@keyframes acFade { to { opacity: 1; } }
+@keyframes acPop { from { opacity: 0; transform: translateY(6px) scale(.6); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ac-l, .ac-a, .ac-p { animation: none; opacity: 1; stroke-dashoffset: 0; } }
+
+/* Plans toolbar: view toggle and New plan grouped on the right */
+.cs-fr { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+
+/* Plans table: whole row opens the plan's access page */
+#plbody tbody tr[data-act="plShow"] { cursor: pointer; }
+#plbody tbody tr[data-act="plShow"]:hover { background: var(--secondary); }
+.pl-page { padding: 20px 22px; }
+
+/* Plan page: stat strip, access list, side cards */
+.pp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.pp-stat { display: grid; gap: 2px; padding: 14px 16px; background: var(--card); border: 1px solid var(--border); border-radius: 10px; }
+.pp-stat span { font-size: 12px; color: var(--muted); }
+.pp-stat b { font-size: 22px; font-weight: 700; letter-spacing: -.01em; }
+.pp-stat small { font-size: 12px; color: var(--muted); }
+.pp-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pp-side { display: grid; gap: 16px; }
+.pp-card { padding: 18px 20px; }
+.pp-card h3 { margin: 0 0 2px; font-size: 14px; font-weight: 650; }
+.pp-card > .muted { margin: 0 0 10px; }
+.pp-card .pl-chips { margin-top: 10px; }
+.pp-ent { list-style: none; margin: 8px 0 0; padding: 0; }
+.pp-ent li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0; }
+.pp-ent li + li { border-top: 1px solid var(--border); }
+.pp-en { display: grid; gap: 2px; min-width: 0; }
+.pp-en b { font-size: 13.5px; font-weight: 600; }
+.pp-en small { color: var(--muted); font-size: 11.5px; }
+.pp-en span { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.pp-en em { font-style: normal; font-size: 11.5px; color: var(--muted); opacity: .8; }
+/* Access badges: one fixed-width pill with a status dot, so they line up in a clean column */
+.pp-ent .ent-chip { flex: none; box-sizing: border-box; width: 112px; height: 26px; justify-content: flex-start; gap: 7px; padding: 0 10px; border-radius: 7px; font-size: 12px; font-weight: 600; background: var(--secondary); color: var(--foreground); }
+.pp-ent .ent-chip svg { display: none; }
+.pp-ent .ent-chip::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.pp-ent .ent-chip.ok { background: color-mix(in srgb, #22c55e 14%, transparent); color: #16a34a; }
+.pp-ent .ent-chip.amber { background: color-mix(in srgb, #f59e0b 15%, transparent); color: #d97706; }
+.pp-ent .ent-chip.blue { background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.pp-ent .ent-chip.none { background: transparent; color: var(--muted); font-weight: 500; box-shadow: inset 0 0 0 1px var(--border); }
+.pp-ent .ent-chip.none::before { background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; }
+[data-theme="dark"] .pp-ent .ent-chip.ok { color: #4ade80; }
+[data-theme="dark"] .pp-ent .ent-chip.amber { color: #fbbf24; }
+.pp-rules { margin: 8px 0 0; display: grid; }
+.pp-rules > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; font-size: 13px; }
+.pp-rules > div + div { border-top: 1px solid var(--border); }
+.pp-rules dt { color: var(--muted); }
+.pp-rules dd { margin: 0; font-weight: 600; text-align: right; }
+.br-title .st { vertical-align: middle; margin-left: 8px; font-size: 11px; }
+@media (max-width: 900px) { .pp-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .pp-grid { grid-template-columns: 1fr; } }
+
+/* New plan drawer: compact entitlement list (name + access per line, optional label on demand) */
+.cs-drawer .ent-rows { flex: none; gap: 0; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--card); }
+.cs-drawer .ent-row.v2 { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 168px; gap: 6px 12px; align-items: center; padding: 11px 14px; border: 0; border-bottom: 1px solid var(--border); }
+.cs-drawer .ent-row.v2:last-child { border-bottom: 0; }
+.cs-drawer .ent-row.v2 > b { grid-column: 1; grid-row: 1; font-size: 13.5px; font-weight: 600; min-width: 0; }
+.cs-drawer .ent-row.v2 .ent-mode { grid-column: 2 !important; grid-row: 1; height: 34px; }
+.cs-drawer .ent-row.v2 input[type=number], .cs-drawer .ent-row.v2 select[name^=per_] { display: none; }
+.cs-drawer .ent-row.v2 .ent-note { display: none; grid-column: 1 / -1; grid-row: 2; height: 34px; font-size: 12.5px; }
+.cs-drawer .ent-row.v2 .ent-lbl { grid-column: 1; grid-row: 2; justify-self: start; margin: -4px 0 0; padding: 0; border: 0; background: none; color: var(--muted); font-size: 11.5px; cursor: pointer; }
+.cs-drawer .ent-row.v2 .ent-lbl:hover { color: var(--accent); }
+.cs-drawer .ent-row.v2.hn .ent-note, .cs-drawer .ent-row.v2.open .ent-note { display: block; }
+.cs-drawer .ent-row.v2.hn .ent-lbl, .cs-drawer .ent-row.v2.open .ent-lbl, .cs-drawer .ent-row.v2.no .ent-lbl, .cs-drawer .ent-row.v2.lm .ent-lbl { display: none; }
+.cs-drawer .ent-row.v2.no .ent-note { display: none; }
+.cs-drawer .ent-row.v2.lm { grid-template-columns: 96px 124px minmax(0, 1fr); }
+.cs-drawer .ent-row.v2.lm > b { grid-column: 1 / 3; }
+.cs-drawer .ent-row.v2.lm .ent-mode { grid-column: 3 !important; justify-self: end; width: 168px; }
+.cs-drawer .ent-row.v2.lm input[type=number], .cs-drawer .ent-row.v2.lm select[name^=per_] { display: block; grid-row: 2; height: 34px; }
+.cs-drawer .ent-row.v2.lm input[type=number] { grid-column: 1; }
+.cs-drawer .ent-row.v2.lm select[name^=per_] { grid-column: 2; }
+.cs-drawer .ent-row.v2.lm .ent-note { display: block; grid-column: 3; }
+.cs-drawer .ent-row .ent-del { position: absolute; top: 9px; right: 190px; width: 28px; height: 28px; }
+
+/* Income report: four KPI cards */
+.ir-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .ir-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Income by plans chart: fills the card, no card ring and no grid lines */
+.ir-g2 > .ir-fill { display: flex; flex-direction: column; margin-bottom: 0; box-shadow: none; }
+.ir-g2 > .ir-fill:hover, [data-theme="dark"] .ir-g2 > .ir-fill, [data-theme="dark"] .ir-g2 > .ir-fill:hover { box-shadow: none; }
+.ir-fill .ir-cb { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.ir-fill .ir-plot { flex: 1; height: auto; min-height: 240px; }
+.ir-fill .ir-gl, .ir-fill .ir-gl:first-child { border: 0; }
+.ir-g2 > .ir-c { margin-bottom: 0; }
+
+/* Earning Overview chart: big total with change pill, soft bars with a cap line, highlighted peak */
+.eo .ir-ch { padding-bottom: 6px; }
+.eo .ir-ch h3 { font-size: 15px; font-weight: 600; }
+.eo-tot { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.eo-tot b { font-size: 30px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.eo-pill { display: inline-flex; align-items: center; gap: 4px; height: 26px; padding: 0 10px 0 6px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.eo-pill svg { width: 14px; height: 14px; transform: rotate(-90deg); }
+.eo-pill.dn { background: color-mix(in srgb, #ef4444 14%, transparent); color: #ef4444; }
+.eo-pill.dn svg { transform: rotate(90deg); }
+.eo-vs { font-size: 12px; color: var(--muted); }
+.eo .ir-plot { gap: 14px; padding-left: 46px; min-height: 260px; }
+.eo .ir-gl, .eo .ir-gl:first-child { border: 0; border-top: 1px dashed color-mix(in srgb, var(--border) 70%, transparent); }
+.eo .ir-gl span { font-size: 11px; opacity: .8; }
+.eo-col { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; z-index: 1; cursor: default; }
+.eo-col i { position: relative; display: block; width: 100%; max-width: 54px; margin: 0 auto; border-radius: 4px 4px 0 0; border-top: 2px solid color-mix(in srgb, var(--foreground) 18%, transparent); background: linear-gradient(180deg, color-mix(in srgb, var(--foreground) 7%, transparent), transparent); transform-origin: 50% 100%; animation: irGrow .8s cubic-bezier(.22, 1, .36, 1) both; transition: background .18s, border-color .18s; }
+.eo-col em { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -4px); white-space: nowrap; font-style: normal; font-size: 12px; font-weight: 600; color: var(--accent); opacity: 0; pointer-events: none; transition: opacity .15s; }
+.eo-col.pk em { opacity: 1; }
+.eo-col:hover i, .eo-col.pk i { border-top-color: var(--accent); background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 24%, transparent), transparent); }
+.eo-col:hover em { opacity: 1; }
+.eo-plot-dummy { }
+.eo .ir-xs { padding-left: 46px; gap: 14px; margin-top: 10px; }
+.eo .ir-xs span { font-size: 12px; }
+
+/* Income KPI cards: label, outlined icon box, big number and a small muted line */
+.ek .l { font-size: 14px; font-weight: 500; color: var(--foreground); }
+.ek .v { font-size: 32px; font-weight: 600; letter-spacing: -.02em; margin: 14px 0 4px; line-height: 1.1; }
+.ek-i { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; flex: none; border: 1px solid var(--border); color: var(--foreground); background: var(--card); }
+.ek-i svg.i { width: 17px; height: 17px; }
+.ek-s { font-size: 12px; color: var(--muted); }
+.ek-s .ir-d { font-weight: 600; }

@@ -440,3 +440,5 @@ I18N.add({ "Discounts given": "ការបញ្ចុះតម្លៃ" });
 I18N.pat([ [/^(\d+) discounted receipts?$/, (m, n) => "បង្កាន់ដៃបញ្ចុះតម្លៃ " + n] ]);
 I18N.add({ "Confirm booking?": "បញ្ជាក់ការកក់?", "Confirm booking": "បញ្ជាក់ការកក់", "The member takes one spot in this session.": "សមាជិកនឹងប្រើកន្លែងមួយក្នុងវគ្គនេះ។", "Pick a session and tap Book.": "ជ្រើសរើសវគ្គ ហើយចុចកក់។", "You will be asked to confirm each booking.": "អ្នកនឹងត្រូវបញ្ជាក់រាល់ការកក់។" });
 I18N.add({ "AI Member Assistant": "ជំនួយការសមាជិក AI", "Prototype · read-only": "គំរូសាកល្បង · អានបានតែប៉ុណ្ណោះ", "Ask about a member or class": "សួរអំពីសមាជិក ឬថ្នាក់", "Your question": "សំណួររបស់អ្នក", "Send": "ផ្ញើ" });
+
+I18N.add({ 'Back to branches': 'ត្រឡប់ទៅសាខា' });
