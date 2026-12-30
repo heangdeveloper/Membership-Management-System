@@ -534,7 +534,7 @@ function tabOnboarding() {
     <div class="card pad ob-card"><div class="step"><b>2</b>Plan, promo &amp; payment</div>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Membership plan</h4>
       <div class="seg ob-term" role="radiogroup" aria-label="Billing">${planCycles(t).map(v => `<label><input type="radio" name="term" data-ob="term" value="${v}" ${ob.term === v ? 'checked' : ''}>${v}</label>`).join('')}</div></div>
-      <div class="plan-pick" role="radiogroup" aria-label="Plan">${(renew ? S.tiers.filter(x => planOn(x) || x.name === ob.plan) : S.tiers.filter(x => tierAt(x, ob.branch) && planOn(x))).map(x => `<label><input type="radio" name="plan" data-ob="plan" value="${esc(x.name)}" ${ob.plan === x.name ? 'checked' : ''}><b>${esc(x.name)}</b><span class="muted sm">${money(ob.term === 'Yearly' ? x.yearly : x.monthly)} / ${ob.term === 'Yearly' ? 'year' : 'month'}</span><span class="sm">${isFamilyPlan(x) ? `Family plan \u00b7 up to ${x.maxDeps || 0} family seats` : 'Individual'}</span><span class="muted sm">${ob.term === 'Yearly' ? '365 days' : termDays(x, 'Monthly') + ' days'} per term${!renew && joinFee(x) ? ` \u00b7 ${money(joinFee(x))} joining fee` : ''}</span>${entList(x, true)}</label>`).join('') || '<p class="muted sm">No plan is available at this branch yet. Add one in Plans &amp; promos.</p>'}</div></section>
+      <div class="plan-pick" role="radiogroup" aria-label="Plan">${(renew ? S.tiers.filter(x => planOn(x) || x.name === ob.plan) : S.tiers.filter(x => tierAt(x, ob.branch) && planOn(x))).map(x => { const cy = planCycles(x), tm = cy.includes(ob.term) ? ob.term : cy[0], yr = tm === 'Yearly'; return `<label><input type="radio" name="plan" data-ob="plan" value="${esc(x.name)}" ${ob.plan === x.name ? 'checked' : ''}><b>${esc(x.name)}</b><span class="muted sm">${money(yr ? x.yearly : x.monthly)} / ${yr ? 'year' : 'month'}${cy.length === 1 ? ` \u00b7 ${cy[0]} only` : ''}</span>${x.description ? `<span class="muted sm">${esc(x.description)}</span>` : ''}<span class="sm">${isFamilyPlan(x) ? `Family plan \u00b7 up to ${x.maxDeps || 0} family seats` : 'Individual'}</span><span class="muted sm">${yr ? '365 days' : termDays(x, 'Monthly') + ' days'} per term${!renew && joinFee(x) ? ` \u00b7 ${money(joinFee(x))} joining fee` : ''}</span><span class="muted sm">${planBooks(x) ? 'Classes included' : 'No class booking'} \u00b7 Freeze up to ${x.freezeMax} days</span>${entList(x, true)}</label>`; }).join('') || '<p class="muted sm">No plan is available at this branch yet. Add one in Plans &amp; promos.</p>'}</div></section>
     <section class="ob-sec"><div class="ob-sec-h"><h4 class="ob-h">Promo &amp; discount</h4></div>
       <div class="ob-fields two"><label><span class="lb">Plan promo</span><select data-ob="promo"><option value="">No promo</option>${opts(promos.map(p => [p.id, `${p.code} · ${p.name} (${promoText(p)})`]), ob.promo)}</select>${promos.length ? '' : '<span class="hint">No active promo for this plan and billing period.</span>'}</label>
       <label><span class="lb">External / checkout discount</span><select data-ob="disc">${opts(applicableDiscs(ob.plan, ob.method, ob.term).map(d => [d.id, d.label]), ob.disc)}</select><span class="hint">Presets are managed by Admin in Plans &amp; promos. Capped at ${S.settings.deskDiscountCapPct}% of the plan price for Front Desk; Admin can override.</span></label></div>
@@ -749,7 +749,7 @@ function tabCard() {
 }
 
 /* ---------- dashboard ---------- */
-const KPI_STYLE = [[/^total vs/i, 'users', 'indigo'], [/sign-ups vs/i, 'userplus', 'green'], [/net growth/i, 'trend', 'green'], [/plan distribution/i, 'card', 'blue'], [/discounts given/i, 'tag', 'amber'], [/cash (to hand|collected)/i, 'cash', 'green'], [/inside|check-in/i, 'login', 'teal'], [/income|receipt|collected|discount/i, 'receipt', 'green'], [/freeze/i, 'snow', 'blue'], [/promo/i, 'tag', 'amber'], [/session|booked/i, 'cal', 'indigo'], [/expir|no-show/i, 'alert', 'rose']];
+const KPI_STYLE = [[/renewal rate/i, 'trend', 'green'], [/churn rate/i, 'alert', 'rose'], [/at-risk/i, 'alert', 'amber'], [/^total vs/i, 'users', 'indigo'], [/sign-ups vs/i, 'userplus', 'green'], [/net growth/i, 'trend', 'green'], [/plan distribution/i, 'card', 'blue'], [/discounts given/i, 'tag', 'amber'], [/cash (to hand|collected)/i, 'cash', 'green'], [/inside|check-in/i, 'login', 'teal'], [/income|receipt|collected|discount/i, 'receipt', 'green'], [/freeze/i, 'snow', 'blue'], [/promo/i, 'tag', 'amber'], [/session|booked/i, 'cal', 'indigo'], [/expir|no-show/i, 'alert', 'rose']];
 const kpiIcon = l => { const k = KPI_STYLE.find(x => x[0].test(l)); return k ? [k[1], k[2]] : ['users', 'indigo']; };
 const kpi = (l, v, sub) => { const [ic] = kpiIcon(l); return `<div class="card pad kpi ek"><div class="kpi-top"><div class="l">${l}</div><span class="ek-i">${ico(ic)}</span></div><div class="v">${v}</div><div class="ek-s">${sub || ''}</div></div>`; };
 const monthKey = back => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - back); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
@@ -1168,8 +1168,8 @@ function pagerHtml(o) {
 function pgState(k) { ui.pgs = ui.pgs || {}; return ui.pgs[k] || (ui.pgs[k] = { page: 1, per: k === 'shift' ? 5 : 10, menu: false }); }
 function pgSlice(k, all) { const st = pgState(k), count = Math.max(1, Math.ceil(all.length / st.per)); st.page = Math.min(Math.max(1, st.page), count); const from = (st.page - 1) * st.per; return { st, count, from, list: all.slice(from, from + st.per) }; }
 const pgReset = k => { pgState(k).page = 1; };
-const PG_NOUN = { roster: 'member', members: 'member', users: 'user', promos: 'item', plans: 'plan', audit: 'event', access: 'event', freeze: 'request', fzpend: 'request', branches: 'branch', rooms: 'room', shift: 'receipt' };
-const pgList = k => k === 'shift' ? shiftList() : k === 'roster' ? rosterList(session(ui.rosterId) || { booked: [], att: {} }) : k === 'members' ? memList() : k === 'users' ? userList() : k === 'promos' ? promoList() : k === 'plans' ? planList() : k === 'access' ? accessList() : k === 'freeze' ? freezeApproved() : k === 'fzpend' ? freezePendList() : k === 'branches' ? branchList() : k === 'rooms' ? roomList() : auditSorted(auditList());
+const PG_NOUN = { roster: 'member', members: 'member', users: 'user', promos: 'item', plans: 'plan', audit: 'event', access: 'event', freeze: 'request', fzpend: 'request', branches: 'branch', rooms: 'room', shift: 'receipt', pfact: 'event', pfbk: 'booking', pfinv: 'invoice' };
+const pgList = k => k === 'shift' ? shiftList() : k === 'roster' ? rosterList(session(ui.rosterId) || { booked: [], att: {} }) : k === 'members' ? memList() : k === 'users' ? userList() : k === 'promos' ? promoList() : k === 'plans' ? planList() : k === 'access' ? accessList() : k === 'pfact' ? pfActList() : k === 'pfbk' ? pfBkList() : k === 'pfinv' ? pfInvList() : k === 'freeze' ? freezeApproved() : k === 'fzpend' ? freezePendList() : k === 'branches' ? branchList() : k === 'rooms' ? roomList() : auditSorted(auditList());
 function pgFoot(k) { const all = pgList(k), p = pgSlice(k, all); return pagerHtml({ n: all.length, from: p.from, to: p.from + p.list.length, page: p.st.page, count: p.count, per: p.st.per, menu: p.st.menu, noun: PG_NOUN[k], left: k === 'members' ? memSelN() + ' of ' + all.length + ' row(s) selected.' : null, mn: 'pgMenu', pr: 'pgPer', pg: 'pgGo', key: k }); }
 function pgRefresh(k) {
   if (k === 'members') { memRefresh(); return; }
@@ -1180,6 +1180,9 @@ function pgRefresh(k) {
   else if (k === 'promos') { const r = $('#pbody'); if (r) r.innerHTML = promoBody(); const f = $('#ppg'); if (f) f.innerHTML = pgFoot('promos'); }
   else if (k === 'audit') { const b = $('#abody'); if (b) b.innerHTML = auditBody(); }
   else if (k === 'access') { const b = $('#xbody'); if (b) b.innerHTML = accessBody(); }
+  else if (k === 'pfinv') { const b = $('#pfibody'); if (b) b.innerHTML = pfInvBody(); }
+  else if (k === 'pfbk') { const b = $('#pfbbody'); if (b) b.innerHTML = pfBkBody(); }
+  else if (k === 'pfact') { const b = $('#pfabody'); if (b) b.innerHTML = pfActBody(); }
   else if (k === 'freeze') { const b = $('#fzbody'); if (b) b.innerHTML = freezeBody(); }
   else if (k === 'branches') { const b = $('#bbody'); if (b) { b.innerHTML = branchBody(); bsSync(); } }
   else if (k === 'rooms') { const b = $('#rmbody'); if (b) { b.innerHTML = roomsBody(); rsSync(); } }
@@ -1277,9 +1280,14 @@ function tabClasses() {
   const all = weekAll(), live = all.filter(s => !s.cancelled), seats = live.reduce((n, s) => n + s.cap, 0), taken = live.reduce((n, s) => n + s.booked.length, 0);
   const w = cwk(), label = show(w).slice(0, 6) + ' \u2013 ' + show(addDays(w, 6)), coaches = activeCoaches();
   const own = S.role === 'coach';
+  const wkStats = x => { const e = addDays(x, 6), a2 = classScope().filter(s => s.date >= x && s.date <= e), l = a2.filter(s => !s.cancelled), sc = l.reduce((n, s) => n + s.cap, 0), tk = l.reduce((n, s) => n + s.booked.length, 0); return { n: l.length, tk, sc, open: sc - tk, rate: sc ? tk / sc * 100 : 0, can: a2.length - l.length }; };
+  const cur = wkStats(cwk()), prv = wkStats(addDays(cwk(), -7));
+  const dl = (c, p, good, unit) => { if (!prv.n && !prv.can) return ''; const d = Math.round((c - p) * 10) / 10, tone = d === 0 ? 'nu' : ((d > 0) === good ? 'ok' : 'bad'); return '<span class="ck-d ' + tone + '" title="Compared with the previous week">' + (d === 0 ? '' : ico('trend')) + (d > 0 ? '+' : d < 0 ? '\u2212' : '') + Math.abs(d) + (unit || '') + '</span>'; };
+  const ckTile = (icon, tone, title, v, sub, d) => '<div class="ck"><div class="ck-h"><span class="ck-i ' + tone + '">' + ico(icon) + '</span><b>' + title + '</b></div><div class="ck-v">' + v + '</div><div class="ck-f"><span class="ck-s">' + sub + '</span>' + d + '</div></div>';
+  const ckStrip = '<div class="ck-strip">' + ckTile('cal', 'amber', 'Sessions', cur.n, 'scheduled', dl(cur.n, prv.n, true)) + ckTile('users', 'green', 'Booked seats', cur.tk + ' / ' + cur.sc, 'across the week', dl(cur.tk, prv.tk, true)) + ckTile('trend', 'violet', 'Fill rate', cur.sc ? Math.round(cur.rate) + '%' : '\u2014', 'average capacity used', dl(Math.round(cur.rate), Math.round(prv.rate), true, '%')) + ckTile('check', 'blue', 'Open seats', cur.open, 'still available', dl(cur.open, prv.open, true)) + ckTile('alert', 'red', 'Cancelled', cur.can, 'by the club', dl(cur.can, prv.can, false)) + '</div>';
   return `<div class="page-head"><div><h2>${own ? 'My classes' : 'Classes'}</h2><p class="muted">${own ? 'Your own sessions \u2014 open a roster to mark attendance.' : 'Schedule classes and courts, manage coaches and watch capacity. Capacity is enforced on every booking.'}</p></div>
     <div class="row-actions">${S.role === 'admin' ? '' : gateH('booking.create', `<button class="btn" data-act="quickBook">${ico('cal')}Quick book</button>`)}${gateH('class.manage', `<button class="btn primary" data-act="classNew">${ico('plus')}Create class</button>`)}</div></div>
-  <div class="grid g4">${kpi('Sessions this week', live.length, 'scheduled')}${kpi('Booked seats', taken + ' / ' + seats, 'across the week')}${kpi('Fill rate', seats ? Math.round(taken / seats * 100) + '%' : '\u2014', 'average capacity used')}${kpi('Cancelled', all.length - live.length, 'this week')}</div>
+  ${ckStrip}
   <div class="card" style="margin-top:16px"><div class="cs-tool"><div class="cs-wk"><button class="icon-btn bd" data-act="cwk" data-id="-1" aria-label="Previous week">${ico('left')}</button><button class="btn small" data-act="cwk" data-id="0">Today</button><button class="icon-btn bd" data-act="cwk" data-id="1" aria-label="Next week">${ico('right')}</button><b class="cs-wl">${esc(label)}</b></div>
     <div class="cs-fl"><div class="cs-q"><span>${ico('search')}</span><input type="search" id="cq" placeholder="Search class, coach, room" aria-label="Search sessions" value="${esc(ui.cq || '')}"></div>
     ${own ? '' : `<select id="ccoach" aria-label="Coach"><option value="">All coaches</option>${coaches.map(c => `<option ${ui.ccoach === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>`}
@@ -1424,6 +1432,63 @@ function shiftBlock() {
 }
 const mshort = i => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); return d.toLocaleDateString('en-GB', { month: 'short' }); };
 const mkey = i => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + i); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+/* ---------- Retention & churn (member report) ----------
+   Renewal rate = renewed / (renewed + lapsed) for members whose term came due in the period.
+   Lapsed = primary members whose term ended in the period and was not renewed. */
+const RENEW_TARGET = 80;
+function retentionStats(pa, pb) {
+  const mains = MEMS().filter(m => !m.parentId), ids = m => [m.id, ...MEMS().filter(d => d.parentId === m.id).map(d => d.id)];
+  const renewed = new Set(RCP().filter(r => r.kind === 'Renewal' && paid(r) && inPer(r.date, pa, pb)).map(r => { const m = member(r.memberId); return m ? main(m).id : r.memberId; }));
+  const lapsed = mains.filter(m => m.expiry >= pa && m.expiry <= pb && m.expiry < TODAY && !renewed.has(m.id));
+  const live = mains.filter(m => status(m) === 'ACTIVE'), price = m => { const t = tier(m.tier); return t ? (m.term === 'Yearly' ? t.yearly : t.monthly) : 0; };
+  const d7 = live.filter(m => m.expiry >= TODAY && m.expiry <= addDays(TODAY, 7)), d30 = live.filter(m => m.expiry >= TODAY && m.expiry <= addDays(TODAY, 30));
+  const lastIn = m => { let t = 0; const set = new Set(ids(m)); S.visits.forEach(v => { if (v.type === 'IN' && set.has(v.memberId) && v.t > t) t = v.t; }); return t; };
+  const since = t => t ? Math.floor((Date.now() - t) / 864e5) : null;
+  const risk = live.map(m => ({ m, d: since(lastIn(m)) })).filter(x => x.d == null ? (m => !m.joined || m.joined <= addDays(TODAY, -14))(x.m) : x.d >= 14);
+  const r14 = risk, r30 = risk.filter(x => x.d == null || x.d >= 30);
+  const cohort = renewed.size + lapsed.length, rate = cohort ? renewed.size / cohort * 100 : null;
+  const plans = S.tiers.map((t, i) => { const rn = [...renewed].filter(id => { const m = member(id); return m && m.tier === t.name; }).length, lp = lapsed.filter(m => m.tier === t.name).length, c = rn + lp;
+    return { name: t.name, i, renewed: rn, lapsed: lp, cohort: c, rate: c ? rn / c * 100 : null, d7: d7.filter(m => m.tier === t.name).length, d30: d30.filter(m => m.tier === t.name).length, risk: r14.filter(x => x.m.tier === t.name).length, lost: lapsed.filter(m => m.tier === t.name) }; });
+  return { renewed: renewed.size, lapsed: lapsed.length, cohort, rate, churn: cohort ? 100 - rate : null, d7, d30, rev7: d7.reduce((q, m) => q + price(m), 0), rev30: d30.reduce((q, m) => q + price(m), 0), r14, r30, plans };
+}
+/* Retention rose, after the "Cloud Spend" budget rose: wedge width = members due, wedge length = renewal rate against the dashed target ring,
+   shortfall hatched red, close-to-target marked amber, a drill-in panel on the right. */
+const RS_COL = [['#6366F1', '#4338CA'], ['#14B8A6', '#0F766E'], ['#F59E0B', '#B45309'], ['#EC4899', '#9D174D'], ['#38BDF8', '#0369A1'], ['#A78BFA', '#6D28D9']];
+function retentionRose(R, sel) {
+  const rows = R.plans.filter(p => p.cohort > 0), tot = rows.reduce((q, p) => q + p.cohort, 0), c = 200, ri = 72, rr = 132, cap = 1.28;
+  const P = (an, r) => [c + r * Math.cos(an), c + r * Math.sin(an)], f = n => n.toFixed(2);
+  const arc = (a0, a1, r0, r1) => { const [x0, y0] = P(a0, r1), [x1, y1] = P(a1, r1), [x2, y2] = P(a1, r0), [x3, y3] = P(a0, r0), lg = a1 - a0 > Math.PI ? 1 : 0; return 'M' + f(x0) + ',' + f(y0) + ' A' + r1 + ',' + r1 + ' 0 ' + lg + ' 1 ' + f(x1) + ',' + f(y1) + ' L' + f(x2) + ',' + f(y2) + ' A' + r0 + ',' + r0 + ' 0 ' + lg + ' 0 ' + f(x3) + ',' + f(y3) + ' Z'; };
+  const line = (a0, a1, r) => { const [x0, y0] = P(a0, r), [x1, y1] = P(a1, r); return 'M' + f(x0) + ',' + f(y0) + ' A' + r + ',' + r + ' 0 ' + (a1 - a0 > Math.PI ? 1 : 0) + ' 1 ' + f(x1) + ',' + f(y1); };
+  let an = -Math.PI / 2; const gap = rows.length > 1 ? .07 : 0, defs = [], out = [];
+  rows.forEach(p => { const span = p.cohort / tot * Math.PI * 2, a0 = an + gap / 2, a1 = an + span - gap / 2, mid = (a0 + a1) / 2; an += span;
+    const k = Math.min(p.rate / RENEW_TARGET, cap), r = ri + (rr - ri) * k, col = RS_COL[p.i % RS_COL.length], on = sel === p.name, sf = p.rate < RENEW_TARGET ? 1 - p.rate / RENEW_TARGET : 0;
+    defs.push('<linearGradient id="rsg' + p.i + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + col[0] + '"/><stop offset="1" stop-color="' + col[1] + '"/></linearGradient>');
+    const [lx, ly] = P(mid, rr * cap + 22), anc = Math.cos(mid) > .25 ? 'start' : Math.cos(mid) < -.25 ? 'end' : 'middle';
+    out.push('<g class="rs-w' + (on ? ' on' : '') + '" data-act="roseSel" data-id="' + esc(p.name) + '"><title>' + esc(p.name + ': ' + Math.round(p.rate) + '% renewed (' + p.renewed + ' of ' + p.cohort + ' due)') + '</title>' +
+      '<path class="rs-b" d="' + arc(a0 + .012, a1 - .012, ri + 2, Math.max(r, ri + 6)) + '" fill="url(#rsg' + p.i + ')" stroke="' + col[1] + '"/>' +
+      (sf > .15 ? '<path d="' + arc(a0 + .012, a1 - .012, r + 3, rr) + '" fill="url(#rsh)" class="rs-sf"/>' : sf > 0 ? '<path d="' + line(a0 + .02, a1 - .02, rr) + '" class="rs-ar"/>' : '') +
+      '<text class="rs-p" x="' + f(lx) + '" y="' + f(ly + 4) + '" text-anchor="' + anc + '">' + Math.round(p.rate) + '%</text></g>'); });
+  const ctr = sel ? R.plans.find(p => p.name === sel) : null, rate = ctr ? ctr.rate : R.rate, lap = ctr ? ctr.lapsed : R.lapsed;
+  return '<svg class="rs" viewBox="0 0 400 400" role="img" aria-label="Renewal rate by plan"><defs>' + defs.join('') + '<pattern id="rsh" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="6" fill="#EF4444" opacity=".85"/></pattern></defs>' +
+    '<circle class="rs-band" cx="' + c + '" cy="' + c + '" r="' + rr + '"/><circle class="rs-tg" cx="' + c + '" cy="' + c + '" r="' + rr + '"/><circle class="rs-hole" cx="' + c + '" cy="' + c + '" r="' + (ri - 8) + '"/>' + out.join('') +
+    '<text class="rs-n" x="' + c + '" y="' + (c - 22) + '" text-anchor="middle">' + esc(ctr ? ctr.name : 'All plans') + '</text><text class="rs-t" x="' + c + '" y="' + (c + 14) + '" text-anchor="middle">' + (rate == null ? '\u2014' : Math.round(rate)) + '<tspan class="rs-u">' + (rate == null ? '' : '%') + '</tspan></text><text class="rs-s" x="' + c + '" y="' + (c + 36) + '" text-anchor="middle">' + lap + ' lapsed</text></svg>';
+}
+function retentionSection(pa, pb) {
+  const R = retentionStats(pa, pb), len = Math.round((new Date(pb) - new Date(pa)) / 864e5) + 1, pp = retentionStats(addDays(pa, -len), addDays(pa, -1)), rows = R.plans, sel = rows.find(p => p.name === ui.roseSel) || null;
+  const pct = v => v == null ? '\u2014' : (Math.round(v * 10) / 10) + '%', dot = i => '<i style="background:' + RS_COL[i % RS_COL.length][0] + '"></i>';
+  const cur = sel || { name: 'All plans', rate: R.rate, renewed: R.renewed, lapsed: R.lapsed, cohort: R.cohort, d30: R.d30.length, risk: R.r14.length, lost: R.plans.flatMap(p => p.lost) }, prev = sel ? pp.plans.find(p => p.name === sel.name) : pp;
+  const dl = cur.rate != null && prev && prev.rate != null ? cur.rate - prev.rate : null;
+  const trend = dl == null ? '' : '<span class="rs-tr ' + (dl >= 0 ? 'up' : 'dn') + '">' + ico('trend') + (dl >= 0 ? '+' : '') + (Math.round(dl * 10) / 10) + ' pts</span>';
+  const fill = Math.min(100, cur.rate || 0), left = Math.max(0, Math.round(cur.cohort * RENEW_TARGET / 100) - cur.renewed);
+  const table = sel
+    ? '<div class="rs-th"><span>Status</span><span>Members</span><span>Share</span></div>' + [['Renewed', cur.renewed, cur.cohort, '#22C55E'], ['Lapsed (not renewed)', cur.lapsed, cur.cohort, '#EF4444'], ['Expiring in 30 days', cur.d30, rows.length ? S.members.filter(m => !m.parentId && m.tier === cur.name && status(m) === 'ACTIVE').length : 0, '#F59E0B'], ['At risk (no check-in 14d+)', cur.risk, S.members.filter(m => !m.parentId && m.tier === cur.name && status(m) === 'ACTIVE').length, '#EC4899']].map(r => '<div class="rs-tr2"><span><i style="background:' + r[3] + '"></i>' + r[0] + '</span><b>' + r[1] + '</b><em>' + (r[2] ? Math.round(r[1] / r[2] * 1000) / 10 + '%' : '\u2014') + '</em></div>').join('')
+    : '<div class="rs-th"><span>Plan</span><span>Due</span><span>Renewed</span></div>' + rows.map(p => '<button type="button" class="rs-tr2 rs-click" data-act="roseSel" data-id="' + esc(p.name) + '"><span>' + dot(p.i) + esc(p.name) + '</span><b>' + (p.cohort ? p.cohort : '\u2014') + '</b><em>' + (p.cohort ? pct(p.rate) : 'none due') + '</em></button>').join('');
+  const lost = sel && cur.lost.length ? '<div class="rs-l"><span>Lapsed members</span>' + cur.lost.slice(0, 3).map(m => '<div>' + esc(m.name) + '<em>' + show(m.expiry) + '</em></div>').join('') + (cur.lost.length > 3 ? '<div class="muted sm">+ ' + (cur.lost.length - 3) + ' more</div>' : '') + '</div>' : '';
+  const panel = '<div class="rs-pn"><div class="rs-hd">' + (sel ? '<button type="button" class="rs-bk" data-act="roseSel" data-id="" aria-label="Back to all plans">' + ico('chev') + '</button>' : '') + '<b>' + esc(cur.name) + '</b>' + trend + '</div>' +
+    '<div class="rs-big"><b>' + pct(cur.rate) + '</b><span>renewal rate \u00b7 target ' + RENEW_TARGET + '%</span></div><div class="rs-bar"><i style="width:' + fill + '%"></i><u style="left:' + RENEW_TARGET + '%"></u></div><div class="rs-bm"><span><b>' + Math.round(cur.rate || 0) + '%</b> renewed</span><span>' + (left > 0 ? left + ' more to reach target' : 'target reached') + '</span></div>' + table + lost + '</div>';
+  const chart = R.cohort ? '<div class="rs-wrap"><div class="rs-lp">' + retentionRose(R, sel && sel.name) + '</div>' + panel + '</div>' : '<p class="empty" style="padding:28px 0">No memberships came due in this period. Pick a longer period to see renewal and churn.</p>';
+  return '<section class="ir-c rs-card" style="margin-top:16px"><div class="ir-ch"><div><h3>Retention by plan</h3><small>Renewal rate by plan, members due as the wedge width</small></div><span class="rs-per">' + ico('cal') + periodLabel() + '</span></div><div class="ir-cb">' + chart + '</div><div class="rs-ft"><span>' + show(pa) + ' to ' + show(pb) + '</span><span class="rs-lg"><span><u class="d"></u>Target</span><span><u class="a"></u>At risk</span><span><u class="o"></u>Below target</span></span></div></section>';
+}
 function tabMemReport() {
   const all = MEMS(), mains = all.filter(m => !m.parentId), st = x => all.filter(m => status(m) === x).length;
   const act = st('ACTIVE'), exp = st('EXPIRED'), frz = st('FROZEN'), inn = all.filter(m => m.inside).length;
@@ -1433,14 +1498,16 @@ function tabMemReport() {
   const due = [0, 1, 2, 3, 4, 5].map(i => mains.filter(m => m.expiry.slice(0, 7) === mkey(i)).length);
   const left = d => Math.max(0, Math.round((new Date(d) - new Date(TODAY)) / 864e5));
   const [pa, pb] = periodRange(), joinedN = all.filter(m => m.joined && inPer(m.joined, pa, pb)).length, renewN = RCP().filter(r => r.kind === 'Renewal' && paid(r) && inPer(r.date, pa, pb)).length, inN = VIS().filter(v => v.type === 'IN' && inPer(visitDay(v), pa, pb)).length, deniedN = S.visits.filter(v => v.type === 'DENIED' && inPer(visitDay(v), pa, pb)).length;
-  const sus = st('SUSPENDED'), lostN = mains.filter(m => m.expiry >= pa && m.expiry <= pb && m.expiry < TODAY).length, netG = joinedN + renewN - lostN, topP = byPlan.slice().sort((x, y) => y[1] - x[1])[0];
+  const sus = st('SUSPENDED'), topP = byPlan.slice().sort((x, y) => y[1] - x[1])[0];
+  const monthA = TODAY.slice(0, 8) + '01', prevB = addDays(monthA, -1), prevA = prevB.slice(0, 8) + '01';
+  const joinIn = (x, y) => all.filter(m => m.joined && inPer(m.joined, x, y)).length, renIn = (x, y) => RCP().filter(r => r.kind === 'Renewal' && paid(r) && inPer(r.date, x, y)).length;
+  const mJoin = joinIn(monthA, TODAY), mRen = renIn(monthA, TODAY), mLost = retentionStats(monthA, TODAY).lapsed, pJoin = joinIn(prevA, prevB), pRen = renIn(prevA, prevB), pNet = pJoin + pRen - retentionStats(prevA, prevB).lapsed;
+  const netG = mJoin + mRen - mLost, vs = (c, p) => ' \u00b7 <span class="ks-d ' + (c >= p ? 'up' : 'dn') + '">' + (c >= p ? '+' : '\u2212') + Math.abs(c - p) + ' vs last month</span>';
+  const ksTags = '<span class="ks-row">' + [['Active', act, '#22C55E'], ['Frozen', frz, '#38BDF8'], ['Expired', exp, '#9CA3AF'], ['Suspended', sus, '#F59E0B']].map(x => '<span class="ks"><i style="background:' + x[2] + '"></i>' + x[0] + ' <b>' + x[1] + '</b></span>').join('') + '</span>';
+  const planBar = '<span class="ks-bar">' + byPlan.map((x, i) => '<i style="width:' + (x[1] / tot * 100) + '%;background:' + RS_COL[i % RS_COL.length][0] + '" title="' + esc(x[0]) + ' ' + Math.round(x[1] / tot * 100) + '%"></i>').join('') + '</span><span class="ks-row">' + byPlan.map((x, i) => '<span class="ks"><i style="background:' + RS_COL[i % RS_COL.length][0] + '"></i>' + esc(x[0]) + ' <b>' + Math.round(x[1] / tot * 100) + '%</b></span>').join('') + '</span>';
   return `<div class="page-head"><div><h2>Member report</h2><p class="muted">Membership status, plan mix and upcoming renewals across the club.</p></div><div class="row-actions"><button type="button" class="btn" data-act="repXls" data-id="member">${ico('sheet')}Export to Excel</button></div></div>${periodBar()}
-  <div class="grid g4">${kpi('Total vs Active members', all.length + ' / ' + act, frz + ' frozen \u00b7 ' + exp + ' expired \u00b7 ' + sus + ' suspended')}${kpi('New sign-ups vs Renewals', joinedN + ' / ' + renewN, 'new vs renewed \u00b7 ' + periodLabel().toLowerCase())}${kpi('Net growth', (netG > 0 ? '+' : netG < 0 ? '\u2212' : '') + Math.abs(netG), joinedN + ' new + ' + renewN + ' renewed \u2212 ' + lostN + ' lost')}${kpi('Plan distribution', topP ? esc(topP[0]) : '\u2014', byPlan.map(x => esc(x[0]) + ' ' + Math.round(x[1] / tot * 100) + '%').join(' \u00b7 '))}</div>
-  <div class="grid g2" style="margin-top:16px"><div class="card pad dn-sm"><h3>Members by plan</h3><div style="margin-top:8px">${donut(byPlan, 'members', { pie: true })}</div>
-    <h3 style="margin-top:16px">By status</h3><div class="list" style="margin-top:8px">${stat.map(([n, v]) => `<div><span style="min-width:100px">${badge(n)}</span><span style="flex:1;margin:0 12px"><span class="bar" style="display:block"><i style="width:${v / tot * 100}%"></i></span></span><b>${v}</b></div>`).join('')}<div><span class="muted">Inside the club now</span><b>${inn}</b></div></div></div>
-  <div class="card pad"><h3>Renewals due</h3><p class="muted sm">Primary memberships expiring in the next 6 months</p>${bars(due, [0, 1, 2, 3, 4, 5].map(mshort), 0, v => String(v))}</div></div>
-  <div class="card" style="margin-top:16px"><div class="pad"><h3>Expiring soon <span class="chip">${soon.length}</span></h3><p class="muted sm">Active memberships ending within 30 days${soon.length > 5 ? ` \u00b7 showing the first 5 of ${soon.length}` : ''}.</p></div>
-    <div class="table-wrap"><table class="al-table"><thead><tr><th>Member</th><th>Plan</th><th>Expires</th><th>Days left</th></tr></thead><tbody>${soon.slice(0, 5).map(m => `<tr><td><div class="who">${avatar(m)}<div><div class="b">${esc(m.name)}</div><div class="muted sm">${m.id}</div></div></div></td><td>${esc(m.tier)}<div class="muted sm">${m.term}</div></td><td>${show(m.expiry)}</td><td>${left(m.expiry)} days</td></tr>`).join('') || '<tr><td colspan="4" class="empty">No memberships expire in the next 30 days.</td></tr>'}</tbody></table></div></div>`;
+  <div class="grid g4">${kpi('Total vs Active members', all.length + ' / ' + act, ksTags)}${kpi('New sign-ups vs Renewals', mJoin + ' / ' + mRen, 'new vs renewed this month' + vs(mJoin + mRen, pJoin + pRen))}${kpi('Net growth', (netG > 0 ? '+' : netG < 0 ? '\u2212' : '') + Math.abs(netG), '(' + mJoin + ' new + ' + mRen + ' returning) \u2212 ' + mLost + ' left, this month' + vs(netG, pNet))}${kpi('Plan distribution', topP && topP[1] ? esc(topP[0]) : '\u2014', planBar)}</div>
+  ${retentionSection(pa, pb)}`;
 }
 /* ---------- Excel export for the reports (uses the period you have selected) ---------- */
 const r2 = n => Math.round((+n || 0) * 100) / 100;
@@ -1994,6 +2061,32 @@ function dRoom(id) {
     </div>
     <footer class="dl-foot cs-df"><span class="cs-err" data-err></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('club.manage', `<button class="btn primary" type="submit">${rid ? 'Save room' : 'Add room'}</button>`)}</span></footer></form></aside>`;
 }
+/* ---------- edit profile modal (photo + details) ---------- */
+function emCapture() {
+  const f = document.querySelector('#modalRoot form[data-form=edit]'); if (!f || !ui.em) return;
+  ui.em.draft = { first: f.elements.first.value, last: f.elements.last.value, phone: f.elements.phone.value, contact: f.elements.contact.value, idNo: f.elements.idNo.value };
+}
+function mEditMember(id) {
+  const m = member(id); if (!m) return '';
+  if (!ui.em || ui.em.id !== id) { const parts = String(m.name || '').trim().split(/\s+/); ui.em = { id, photo: undefined, draft: { first: parts[0] || '', last: parts.slice(1).join(' '), phone: m.phone && m.phone !== '\u2014' ? m.phone : '', contact: m.email || m.telegram || '', idNo: m.idNo || '' } }; }
+  const e = main(m), d = ui.em.draft, ed = can('member.edit'), dis = ed ? '' : 'disabled', ph = ui.em.photo === undefined ? m.photo : ui.em.photo;
+  const av = ph ? `<img src="${ph}" alt="">` : esc(initials(m.name));
+  const cf = (lbl, name, val, ex) => `<label class="cs-f"><span>${lbl}</span><input type="${(ex && ex.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(ex && ex.attr) || ''} ${ex && ex.ro ? 'readonly tabindex="-1"' : dis}>${ex && ex.hint ? `<small class="muted cs-s">${ex.hint}</small>` : ''}</label>`;
+  return `<div class="scrim" data-act="close"></div><div class="modal em-modal" role="dialog" aria-modal="true" aria-label="Edit profile">
+    <div class="modal-head"><div><h2>Edit profile</h2><p class="muted sm">Update the photo and contact details.</p></div><button class="icon-btn" data-act="close" aria-label="Close">${ico('x')}</button></div>
+    <form class="em-form" data-form="edit" data-id="${m.id}" autocomplete="off">
+      <div class="em-banner pv-b-${bannerTone(e.tier)}"><span class="em-bn-acts"><label class="icon-btn em-ic" for="emPhoto" title="Upload photo" aria-label="Upload photo">${ico('upload')}</label>${ph ? `<button type="button" class="icon-btn em-ic" data-act="emPhotoDel" title="Remove photo" aria-label="Remove photo">${ico('x')}</button>` : ''}</span></div>
+      <div class="em-av-row"><label class="em-av" for="emPhoto" title="Change photo"><span class="em-av-in">${av}</span><span class="em-cam">${ico('upload')}</span></label><input type="file" id="emPhoto" accept="image/jpeg,image/png,image/webp" hidden ${dis}></div>
+      <div class="em-body">
+        <div class="cs-g2">${cf('First name *', 'first', d.first, { attr: 'maxlength="30" placeholder="e.g. Sokha"' })}${cf('Last name', 'last', d.last, { attr: 'maxlength="40" placeholder="e.g. Chan"' })}</div>
+        <div class="cs-g2">${cf('Member ID', 'mid', m.id, { ro: true })}${cf('Plan', 'plan', e.tier + ' \u00b7 ' + e.term, { ro: true })}</div>
+        <div class="cs-g2">${cf('Phone', 'phone', d.phone, { type: 'tel', attr: 'placeholder="e.g. 012 345 678"' })}${cf('Email or Telegram', 'contact', d.contact, { attr: 'placeholder="name@email.com or @username"' })}</div>
+        ${cf('ID number', 'idNo', d.idNo, { attr: 'maxlength="20" placeholder="National ID or passport"', hint: '4\u201320 letters, digits, spaces or dashes.' })}
+        <input type="hidden" name="nm" value="${esc(m.name)}">
+      </div>
+      <div class="em-foot"><span class="cs-err" data-err></span><span class="row-actions"><button class="btn" type="button" data-act="close">Cancel</button>${gate('member.edit', '<button class="btn primary" type="submit">Save changes</button>')}</span></div>
+    </form></div>`;
+}
 /* ---------- confirmation dialogs (one shared design) ---------- */
 const alertDlg = o => `<div class="scrim" data-act="close"></div><div class="modal alert-dlg" role="alertdialog" aria-modal="true" aria-labelledby="adT" aria-describedby="adD">
   <div class="ad-body"><span class="ad-ic ${o.tone || 'danger'}">${ico(o.icon || 'trash')}</span><div class="ad-t"><h2 id="adT">${esc(o.title)}</h2><p id="adD">${o.text}</p></div></div>
@@ -2073,17 +2166,158 @@ function mMember(id, asPage) {
       ${full ? `<div class="banner warn" style="margin-top:8px">${ico('alert')}<span>Quota reached for ${esc(t.name)}.</span></div>` : can('member.edit') ? `<form class="f" data-form="addDep" data-id="${m.id}" style="margin-top:10px"><div class="two"><label>Name<input type="text" name="nm" autocomplete="off"></label><label>Relationship<select name="rel">${opts(['Spouse', 'Child', 'Parent', 'Sibling'].map(x => [x, x]), '')}</select></label></div><p class="err" data-err></p><div><button class="btn small primary" type="submit">${ico('plus')}Add dependent</button></div></form>` : `<div style="margin-top:8px">${gate('member.edit', '<button class="btn small" type="button">Add dependent</button>')}</div>`}`;
   const subTxt = `${m.id} · card ${m.card || '\u2014'} · joined ${show(m.joined)}`, body = `
     <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap">${badge(st)}${m.inside ? badge('INSIDE') : badge('OUTSIDE')}<span class="muted sm">${esc(e.tier)} · ${e.term} · expires ${show(e.expiry)}</span></div>
-    <form class="f" data-form="edit" data-id="${m.id}"><div class="two"><label>Name<input type="text" name="nm" value="${esc(m.name)}" ${can('member.edit') ? '' : 'disabled'}></label><label>Phone<input type="tel" name="phone" value="${esc(m.phone)}" ${can('member.edit') ? '' : 'disabled'}></label></div><div class="two"><label>Email or Telegram<input type="text" name="contact" value="${esc(m.email || m.telegram || '')}" placeholder="name@email.com or @username" ${can('member.edit') ? '' : 'disabled'}></label><label>ID number<input type="text" name="idNo" value="${esc(m.idNo || '')}" ${can('member.edit') ? '' : 'disabled'}></label></div><p class="err" data-err></p><div>${gate('member.edit', '<button class="btn small" type="submit">Save changes</button>')}</div></form>
-    ${can('onboard.create') ? `<div style="margin-top:10px"><button class="btn small" data-act="renew" data-id="${e.id}">${ico('receipt')}Renew / change plan</button></div>` : ''}
-    ${accessSection(m)}<div class="sec"><h3>Freeze</h3>${freezeForm}</div><div class="sec"><h3>Family membership</h3>${fam}</div>`;
+    <!--E--><form class="f" data-form="edit" data-id="${m.id}"><div class="two"><label>Name<input type="text" name="nm" value="${esc(m.name)}" ${can('member.edit') ? '' : 'disabled'}></label><label>Phone<input type="tel" name="phone" value="${esc(m.phone)}" ${can('member.edit') ? '' : 'disabled'}></label></div><div class="two"><label>Email or Telegram<input type="text" name="contact" value="${esc(m.email || m.telegram || '')}" placeholder="name@email.com or @username" ${can('member.edit') ? '' : 'disabled'}></label><label>ID number<input type="text" name="idNo" value="${esc(m.idNo || '')}" ${can('member.edit') ? '' : 'disabled'}></label></div><p class="err" data-err></p><div>${gate('member.edit', '<button class="btn small" type="submit">Save changes</button>')}</div></form>
+    <!--R-->${can('onboard.create') ? `<div style="margin-top:10px"><button class="btn small" data-act="renew" data-id="${e.id}">${ico('receipt')}Renew / change plan</button></div>` : ''}
+    <!--A-->${accessSection(m)}<!--F--><div class="sec"><h3>Freeze</h3>${freezeForm}</div><!--M--><div class="sec"><h3>Family membership</h3>${fam}</div>`;
   if (asPage) return { m, e, subTxt, body };
   return shell(m.name, subTxt, body);
 }
 
+/* ---------- member profile: summary tiles, membership details, class bookings, freeze history, recent activity ---------- */
+function pfStats(m) {
+  const e = main(m), mo = TODAY.slice(0, 7), vis = S.visits.filter(v => v.memberId === m.id).sort((a, b) => b.t.localeCompare(a.t));
+  const ins = vis.filter(v => v.type === 'IN'), paid = S.receipts.filter(r => r.memberId === e.id && (!r.status || r.status === 'PAID')).sort((a, b) => b.at.localeCompare(a.at));
+  const mine = S.sessions.filter(s => (s.booked || []).includes(m.id) && !s.cancelled), up = mine.filter(s => s.date >= TODAY).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  const past = mine.filter(s => s.date < TODAY || (s.att && s.att[m.id])).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  return { e, vis, ins, last: ins[0], month: ins.filter(v => v.t.slice(0, 7) === mo).length, denied: vis.filter(v => v.type === 'DENIED').length, paid, total: paid.reduce((n, r) => n + Number(r.total || 0), 0), up, past,
+    dLeft: Math.round((new Date(e.expiry + 'T00:00:00') - new Date(TODAY + 'T00:00:00')) / 864e5), frz: S.freezes.filter(f => f.memberId === e.id).sort((a, b) => b.at.localeCompare(a.at)) };
+}
+function pfDetails(m, x) {
+  const e = x.e, br = S.branches.find(b => b.id === (e.branch || primaryBranch().id)) || {}, last = x.paid[0], st = status(m);
+  const row = (k, v) => `<div><dt>${k}</dt><dd>${v || '\u2014'}</dd></div>`, mo = Math.max(1, Math.round((new Date(TODAY) - new Date(m.joined)) / 2592e6));
+  return `<section class="card pad pf-det"><div class="mg-inv-h" style="padding:0 0 12px"><b>Membership details</b>${badge(st)}</div><dl class="pf-dl">
+    ${row('Member ID', esc(m.id))}${row('Card', esc(m.card || 'No personal card'))}${row('Branch', esc(br.name))}${row('Member since', show(m.joined) + ' <span class="muted sm">' + (mo >= 12 ? Math.floor(mo / 12) + ' yr' + (mo % 12 ? ' ' + (mo % 12) + ' mo' : '') : mo + ' mo') + '</span>')}
+    ${row('Plan', esc(e.tier) + ' · ' + esc(e.term))}${row('Expires', show(e.expiry))}${row('Plan price', tier(e.tier) ? money(price(e.tier, e.term)) + ' / ' + esc(e.term === 'Yearly' ? 'year' : 'month') : '')}
+    ${row('Last payment', last ? money(last.total) + ' · ' + esc(last.method) + ' · ' + show(last.date) : 'No payment yet')}${row('Presence', m.inside ? 'Inside now' : 'Outside')}${row('Denied taps', x.denied ? '<b>' + x.denied + '</b>' : '0')}</dl></section>`;
+}
+function pfBookings(m, x) {
+  const li = (s, past) => { const a = s.att && s.att[m.id]; return `<div class="pf-li"><span class="pf-d"><b>${s.date.slice(8)}</b><small>${new Date(s.date + 'T00:00:00').toLocaleDateString('en-GB', { month: 'short' })}</small></span><span><b>${esc(s.title)}</b><br><span class="muted sm">${s.time} · ${esc(s.loc)} · ${esc(s.coach)}</span></span>${past ? `<span class="pm pm-${a === 'present' ? 'PAID' : a === 'noshow' ? 'VOID' : 'REFUNDED'}">${a === 'present' ? 'Present' : a === 'noshow' ? 'No-show' : 'Not marked'}</span>` : '<span class="pm pm-PAID">Booked</span>'}</div>`; };
+  return `<section class="card pad pf-bk"><div class="mg-inv-h" style="padding:0 0 12px"><b>Class bookings</b><span class="muted sm">${x.up.length} upcoming</span></div>
+    ${x.up.slice(0, 4).map(s => li(s, false)).join('') || '<p class="muted sm">No upcoming classes.</p>'}${x.past.length ? '<div class="pf-sub">Recent</div>' + x.past.slice(0, 3).map(s => li(s, true)).join('') : ''}</section>`;
+}
+function pfFreeze(m, x) {
+  const L = { APPROVED: ['PAID', 'Approved'], PENDING: ['REFUNDED', 'Pending'], REJECTED: ['VOID', 'Rejected'] };
+  if (!x.frz.length) return '';
+  return `<section class="card pad pf-fz"><div class="mg-inv-h" style="padding:0 0 12px"><b>Freeze history</b><span class="muted sm">${x.frz.length} request${x.frz.length === 1 ? '' : 's'}</span></div>
+    ${x.frz.map(f => `<div class="pf-li"><span class="pf-d"><b>${f.days}</b><small>days</small></span><span><b>${show(f.start)}</b><br><span class="muted sm">${esc(f.reason || '')} · by ${esc(f.by)}</span></span><span class="pm pm-${(L[f.status] || L.PENDING)[0]}">${(L[f.status] || L.PENDING)[1]}</span></div>`).join('')}</section>`;
+}
+function pfEvents(m, x) {
+  const ev = [], rel = (t, abs) => abs ? show(t.slice(0, 10)) + ' \u00b7 ' + t.slice(11, 16) : (Date.now() - new Date(t) < 3 * 864e5 ? ago(t) : '');
+  x.vis.slice(0, 14).forEach(v => ev.push({ k: 'visits', t: v.t, ic: v.type === 'DENIED' ? 'ban' : 'login', cls: v.type === 'DENIED' ? 'bad' : v.type === 'IN' ? 'ok' : '', h: v.type === 'IN' ? 'Checked in' : v.type === 'OUT' ? 'Checked out' : 'Entry denied', s: [v.door, v.type === 'DENIED' ? v.reason : v.note].filter(Boolean).join(' \u00b7 '), r: rel(v.t) }));
+  x.paid.slice(0, 6).forEach(r => ev.push({ k: 'payments', t: r.at, ic: 'receipt', cls: 'ok', h: (r.kind === 'Renewal' ? 'Renewal' : 'New membership') + ' \u00b7 ' + money(r.total), s: r.id + ' \u00b7 ' + r.method, r: rel(r.at) }));
+  x.frz.slice(0, 4).forEach(f => ev.push({ k: 'freezes', t: f.at, ic: 'snow', cls: '', h: 'Freeze ' + String(f.status || 'PENDING').toLowerCase() + ' \u00b7 ' + f.days + ' days', s: f.reason || '', r: rel(f.at) }));
+  x.past.slice(0, 5).forEach(s => { const a = s.att && s.att[m.id], t = s.date + 'T' + s.time + ':00'; ev.push({ k: 'classes', t, ic: 'cal', cls: a === 'present' ? 'ok' : a === 'noshow' ? 'bad' : '', h: (a === 'present' ? 'Attended ' : a === 'noshow' ? 'No-show \u00b7 ' : 'Booked ') + s.title, s: s.loc, r: rel(t, true), abs: true }); });
+  const KL = { visits: ['Check-in', 'green'], payments: ['Payment', 'blue'], classes: ['Class', 'purple'], freezes: ['Freeze', 'amber'] };
+  ev.forEach(e => { const loc = /Z$|[+-]\d\d:?\d\d$/.test(e.t) ? new Date(e.t) : null; e.d = loc ? loc.toLocaleDateString('en-CA') : e.t.slice(0, 10); e.tm = loc ? showT(e.t) : e.t.slice(11, 16); e.kl = KL[e.k][0]; e.tone = e.cls === 'bad' ? 'red' : KL[e.k][1]; });
+  return ev.sort((a, b) => b.t.localeCompare(a.t));
+}
+const PF_ACT = [['all', 'All activity'], ['visits', 'Check-ins'], ['payments', 'Payments'], ['classes', 'Classes'], ['freezes', 'Freezes']];
+function pfFamBody(m) {
+  const e = main(m), group = [e].concat(deps(e.id)), q = String(ui.pfmq || '').trim().toLowerCase();
+  const list = group.filter(p => (!q || (p.name + ' ' + (p.rel || 'main member') + ' ' + (p.card || '') + ' ' + (p.phone || '')).toLowerCase().includes(q)));
+  const person = p => { const isMain = p.id === e.id, me = p.id === m.id;
+    return `<div class="fm-row"><span class="fm-av">${avatar(p)}${p.inside ? '<i class="fm-dot" title="Inside now"></i>' : ''}</span>
+      <div class="fm-who"><b>${esc(p.name)}${isMain ? ' <span class="pv-pill">Main</span>' : ''}${me ? ' <span class="muted sm">(this profile)</span>' : ''}</b><span class="muted sm">${isMain ? 'Main member' : esc(p.rel || 'Dependent')} \u00b7 ${esc(p.card || 'No personal card')} \u00b7 ${esc(p.phone && p.phone !== '\u2014' ? p.phone : 'No phone')}</span></div>
+      <div class="fm-acts">${isMain ? '' : gate('member.edit', `<button type="button" class="btn small danger" data-act="removeDep" data-id="${p.id}" aria-label="Remove ${esc(p.name)}">${ico('trash')}<span>Remove</span></button>`)}</div></div>`; };
+  return list.length ? `<div class="fm-grid">${list.map(person).join('')}</div>` : '<p class="muted sm fm-empty">No family members match your search.</p>';
+}
+function pfFamily(m) {
+  const e = main(m), t = tier(e.tier) || { name: e.tier, maxDeps: 0 }, ds = deps(e.id), full = ds.length >= t.maxDeps;
+  const quota = t.maxDeps === 0 ? `<p class="muted sm" style="margin:12px 0 0">${esc(t.name)} is an individual plan \u2014 no family seats.</p>` : `<div class="fm-quota"><div style="display:flex;justify-content:space-between" class="sm"><span class="muted">Family seats</span><b>${ds.length} / ${t.maxDeps}</b></div><div class="bar ${full ? 'full' : ''}" style="margin:6px 0 0"><i style="width:${Math.min(100, ds.length / t.maxDeps * 100)}%"></i></div></div>`;
+  return `<section class="card pf-fam"><div class="fm-top"><div><b class="fm-t">Family members</b><p class="muted sm" style="margin:2px 0 0">People sharing the ${esc(e.tier)} membership of ${esc(e.name)}</p></div>
+    <div class="fm-tools"><label class="fm-search">${ico('search')}<input type="text" id="pfmq" placeholder="Search by name, relation or card" aria-label="Search family" autocomplete="off" value="${esc(ui.pfmq || '')}"><button type="button" class="fm-x" data-act="pfmClear" aria-label="Clear search" ${ui.pfmq ? '' : 'hidden'}>${ico('x')}</button></label></div></div>
+    ${quota}<div id="pfamBody">${pfFamBody(m)}</div></section>`;
+}
+const BK_ST = [['all', 'All bookings'], ['Booked', 'Booked'], ['Present', 'Present'], ['No-show', 'No-show'], ['Not marked', 'Not marked'], ['Cancelled', 'Cancelled']];
+const BK_TONE = { Booked: 'blue', Present: 'green', 'No-show': 'red', 'Not marked': 'amber', Cancelled: 'purple' };
+function pfBkList() {
+  const m = member(ui.profile); if (!m) return [];
+  const f = BK_ST.some(a => a[0] === ui.pfbs) ? ui.pfbs : 'all', q = String(ui.pfbq || '').trim().toLowerCase();
+  return S.sessions.filter(s => (s.booked || []).includes(m.id) || (s.voided || []).includes(m.id)).map(s => {
+    const a = s.att && s.att[m.id], voided = (s.voided || []).includes(m.id) || s.cancelled;
+    return { s, st: voided ? 'Cancelled' : a === 'present' ? 'Present' : a === 'noshow' ? 'No-show' : s.date >= TODAY ? 'Booked' : 'Not marked' };
+  }).filter(r => (f === 'all' || r.st === f) && (!q || (r.s.title + ' ' + r.s.loc + ' ' + r.s.coach + ' ' + r.s.date + ' ' + r.st).toLowerCase().includes(q)))
+    .sort((a, b) => (b.s.date + b.s.time).localeCompare(a.s.date + a.s.time));
+}
+function pfBkBody() {
+  const all = pfBkList(), pg = pgSlice('pfbk', all);
+  const rows = pg.list.map(r => `<tr><td><b>${esc(r.s.title)}</b></td><td class="nowrap"><div class="al-d">${show(r.s.date)}</div><div class="al-m">${esc(r.s.time)}${r.s.minutes ? ' \u00b7 ' + r.s.minutes + ' min' : ''}</div></td><td>${esc(r.s.loc)}</td><td>${esc(r.s.coach)}</td><td><span class="al-tag tone-${BK_TONE[r.st]}">${r.st}</span></td></tr>`).join('') || `<tr><td colspan="5" class="empty">${ui.pfbq || (ui.pfbs && ui.pfbs !== 'all') ? 'No bookings match your search.' : 'No class bookings yet.'}</td></tr>`;
+  return `<div class="table-wrap"><table class="al-table"><thead><tr><th>Class</th><th>Date</th><th>Room</th><th>Coach</th><th>Status</th></tr></thead><tbody>${rows}</tbody></table></div>${pgFoot('pfbk')}`;
+}
+function pfBookTable(m) {
+  const f = BK_ST.some(a => a[0] === ui.pfbs) ? ui.pfbs : 'all';
+  return `<section class="card pf-act"><div class="pv-h pv-h-lg" style="padding:20px 20px 0"><b>Class bookings</b></div>
+    <div class="toolbar"><input type="search" id="pfbq" placeholder="Search class, room or coach" aria-label="Search bookings" value="${esc(ui.pfbq || '')}"><select id="pfbs" aria-label="Filter bookings">${BK_ST.map(([k, l]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div id="pfbbody">${pfBkBody()}</div></section>`;
+}
+const INV_ST = [['all', 'All invoices'], ['PAID', 'Paid'], ['REFUNDED', 'Refunded'], ['VOID', 'Void']];
+function pfInvList() {
+  const m = member(ui.profile); if (!m) return [];
+  const e = main(m), f = INV_ST.some(a => a[0] === ui.pfis) ? ui.pfis : 'all', q = String(ui.pfiq || '').trim().toLowerCase();
+  return S.receipts.filter(r => r.memberId === e.id || r.memberId === m.id).filter(r => (f === 'all' || (r.status || 'PAID') === f)
+    && (!q || (r.id + ' ' + (r.kind === 'Renewal' ? 'Renewal ' + r.tier : 'New membership') + ' ' + r.method + ' ' + r.date + ' ' + r.total).toLowerCase().includes(q))).sort((x, y) => y.at.localeCompare(x.at));
+}
+function pfInvBody() {
+  const all = pfInvList(), pg = pgSlice('pfinv', all), L = { PAID: 'Paid', REFUNDED: 'Refunded', VOID: 'Void' };
+  const rows = pg.list.map(r => { const sx = r.status || 'PAID'; return `<tr><td class="nowrap"><b>${esc(r.id)}</b><div class="al-m">${show(r.date)}</div></td><td>${r.kind === 'Renewal' ? 'Renewal: ' + esc(r.tier) : 'New membership'}${r.promoCode ? ' <span class="muted sm">\u00b7 ' + esc(r.promoCode) + '</span>' : ''}</td><td><span class="pm pm-${String(r.method).replace(/[^A-Za-z]/g, '')}">${esc(r.method)}</span></td><td class="right"><b>${money(r.total)}</b></td><td><span class="pm pm-${sx}">${L[sx]}</span></td><td class="right"><span class="row-actions" style="justify-content:flex-end">${ia('receipt', r.id, 'receipt', 'View invoice')}</span></td></tr>`; }).join('') || `<tr><td colspan="6" class="empty">${ui.pfiq || (ui.pfis && ui.pfis !== 'all') ? 'No invoices match your search.' : 'No invoices yet.'}</td></tr>`;
+  return `<div class="table-wrap"><table class="al-table"><thead><tr><th>Invoice</th><th>Description</th><th>Method</th><th class="right">Amount</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>${rows}</tbody></table></div>${pgFoot('pfinv')}`;
+}
+function pfBilling(m) {
+  const f = INV_ST.some(a => a[0] === ui.pfis) ? ui.pfis : 'all';
+  return `<section class="card pf-act"><div class="pv-h pv-h-lg" style="padding:20px 20px 0"><b>Invoices &amp; receipts</b></div>
+    <div class="toolbar"><input type="search" id="pfiq" placeholder="Search invoice, plan or method" aria-label="Search invoices" value="${esc(ui.pfiq || '')}"><select id="pfis" aria-label="Filter invoices">${INV_ST.map(([k, l]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div id="pfibody">${pfInvBody()}</div></section>`;
+}
+function pfCards(m) {
+  const e = main(m), group = [e].concat(deps(e.id)).filter(x => x.card), side = ui.cardSide || 'both';
+  const person = p => `<div class="pc-person"><div class="pc-who"><span class="who">${avatar(p)}<span><b>${esc(p.name)}</b><br><span class="muted sm">${p.id === e.id ? 'Main member' : esc(p.rel || 'Dependent')} \u00b7 ${esc(p.card)}</span></span></span></div>${accessCard(p)}</div>`;
+  return `<section class="card pf-cardtab"><div class="fm-top"><div><b class="fm-t">Membership cards</b><p class="muted sm" style="margin:2px 0 0">${group.length ? group.length + ' card' + (group.length === 1 ? '' : 's') + ' on this membership \u2014 tap or scan at the gate' : 'No card has been issued yet.'}</p></div>
+    <div class="fm-tools"><span class="cs-seg" role="group" aria-label="Card side">${[['both', 'Both'], ['front', 'Front'], ['back', 'Back']].map(([k, l]) => `<button type="button" class="${side === k ? 'on' : ''}" aria-pressed="${side === k}" data-act="cardSide" data-id="${k}">${l}</button>`).join('')}</span>${group.length ? `<button type="button" class="btn" data-act="printCards">${ico('card')}<span>Print</span></button>` : ''}</div></div>
+    ${group.length ? `<div id="cardsArea" class="cards-col pc-list" data-side="${side}">${group.map(person).join('')}</div>` : '<p class="muted sm fm-empty">No card has been issued yet.</p>'}</section>`;
+}
+function pfActList() {
+  const m = member(ui.profile); if (!m) return [];
+  const f = PF_ACT.some(a => a[0] === ui.pfAct) ? ui.pfAct : 'all', q = String(ui.pfq || '').trim().toLowerCase();
+  return pfEvents(m, pfStats(m)).filter(e => (f === 'all' || e.k === f) && (!q || (e.h + ' ' + e.s + ' ' + e.kl + ' ' + e.r + ' ' + e.d).toLowerCase().includes(q)));
+}
+function pfActBody() {
+  const all = pfActList(), pg = pgSlice('pfact', all);
+  const rows = pg.list.map(e => `<tr><td class="nowrap"><div class="al-d">${show(e.d)}</div><div class="al-m">${esc(e.tm)}${e.abs || !e.r ? '' : ' \u00b7 ' + esc(e.r)}</div></td><td><span class="al-tag tone-${e.tone}">${esc(e.kl)}</span></td><td><b>${esc(e.h)}</b></td><td class="muted sm">${esc(e.s) || '\u2014'}</td></tr>`).join('') || `<tr><td colspan="4" class="empty">${ui.pfq || ui.pfAct && ui.pfAct !== 'all' ? 'No activity matches your search.' : 'No activity yet.'}</td></tr>`;
+  return `<div class="table-wrap"><table class="al-table"><thead><tr><th>When</th><th>Type</th><th>Event</th><th>Detail</th></tr></thead><tbody>${rows}</tbody></table></div>${pgFoot('pfact')}`;
+}
+function pfActivity(m, x) {
+  const f = PF_ACT.some(a => a[0] === ui.pfAct) ? ui.pfAct : 'all';
+  return `<section class="card pf-act"><div class="pv-h pv-h-lg" style="padding:20px 20px 0"><b>Activity stream</b></div>
+    <div class="toolbar"><input type="search" id="pfq" placeholder="Search activity" aria-label="Search activity" value="${esc(ui.pfq || '')}"><select id="pfaf" aria-label="Filter activity">${PF_ACT.map(([k, l]) => `<option value="${k}" ${k === f ? 'selected' : ''}>${l}</option>`).join('')}</select><span style="flex:1"></span><button type="button" class="btn icon-only" data-act="pfActCsv" data-id="${m.id}" title="Download activity" aria-label="Download activity">${ico('download')}</button></div>
+    <div id="pfabody">${pfActBody()}</div></section>`;
+}
+
+const bannerTone = n => { const k = String(n || '').toLowerCase(); return k.includes('platinum') ? 'plat' : k.includes('gold') ? 'gold' : k.includes('silver') ? 'silver' : 'x' + (Math.max(0, S.tiers.findIndex(t => t.name === n)) % 3); };
 function pProfile(id) {
   const p = mMember(id, true); if (!p) return '';
-  return `<div class="page-head pf-head"><div class="pf-title"><button type="button" class="btn small" data-act="pfBack">${ico('arrowl')}<span>Members</span></button><div class="who">${avatar(p.m)}<div><h2>${esc(p.m.name)}</h2><p class="muted sm">${p.subTxt}</p></div></div></div></div>
-  <div class="pf-grid"><div class="pf-col"><section class="card pad pf-main">${p.body}</section><section class="card pad pf-inv">${memInvoices(p.m)}</section></div><aside class="pf-side"><section class="card pf-cards">${memCardsSec(p.m)}</section></aside></div>`;
+  const m = p.m, e = p.e, x = pfStats(m), st = status(m), t = tier(e.tier), br = S.branches.find(b => b.id === (e.branch || primaryBranch().id)) || {};
+  const part = k => ((p.body.split('<!--' + k + '-->')[1] || '').split(/<!--[A-Z]-->/)[0] || '');
+  const nCard = [e].concat(deps(e.id)).filter(z => z.card).length, nFam = deps(e.id).length, nBk = x.up.length + x.past.length, nInv = S.receipts.filter(r => r.memberId === e.id || r.memberId === m.id).length;
+  const tab = ['profile', 'family', 'bookings', 'billing', 'card'].includes(ui.pfTab) ? ui.pfTab : 'profile';
+  const tabs = `<div class="pv-tabs" role="tablist">${[['profile', 'Profile', ''], ['family', 'Family', nFam], ['bookings', 'Bookings', nBk], ['billing', 'Billing', nInv], ['card', 'Card', nCard]].map(([k, l, n]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-act="pfTab" data-id="${k}">${l}${n !== '' ? `<span class="pv-n">${n}</span>` : ''}</button>`).join('')}</div>`;
+  const steps = [['Upload a profile photo', !!m.photo], ['Add a phone number', !!m.phone && m.phone !== '\u2014'], ['Add email or Telegram', !!(m.email || m.telegram)], ['Add an ID number', !!m.idNo], ['Issue a membership card', !!m.card || !!m.parentId]];
+  const done = steps.filter(s => s[1]).length, pct = Math.round(done / steps.length * 100);
+  const complete = `<section class="card pad pv-card"><div class="pv-h"><b>Complete the profile</b><b>${pct}%</b></div><p class="muted sm" style="margin:-8px 0 10px">${done} of ${steps.length} steps done</p><div class="bar ${done === steps.length ? '' : 'full'}" style="margin:0 0 14px"><i style="width:${pct}%"></i></div>
+    <ul class="pv-steps">${steps.map(([l, ok]) => `<li class="${ok ? 'ok' : ''}"><span>${ico('tick')}</span><em>${l}</em></li>`).join('')}</ul></section>`;
+  const row = (ic, k, v) => `<div><dt>${ico(ic)}${k}</dt><dd>${v || '\u2014'}</dd></div>`, last = x.paid[0];
+  const about = `<section class="card pad pv-card"><div class="pv-h"><b>About</b></div><dl class="pf-dl pv-dl">${row('card', 'Plan', esc(e.tier) + ' \u00b7 ' + esc(e.term))}${row('tag', 'Price', t ? money(price(e.tier, e.term)) + ' / ' + (e.term === 'Yearly' ? 'year' : 'month') : '')}${row('cal', 'Expires', show(e.expiry) + ' <span class="muted sm">' + (st === 'EXPIRED' ? 'Expired ' + Math.abs(x.dLeft) + ' d ago' : st === 'FROZEN' ? 'Frozen until ' + show(e.frozenUntil) : x.dLeft + ' days left') + '</span>')}${row('home', 'Branch', esc(br.name))}${row('login', 'Visits this month', x.month)}${row('clock', 'Last visit', x.last ? show(x.last.t.slice(0, 10)) + ' ' + showT(x.last.t) : 'No visits yet')}${row('receipt', 'Last payment', last ? money(last.total) + ' \u00b7 ' + esc(last.method) : 'No payment yet')}${row('sheet', 'Total paid', money(x.total))}</dl></section>`;
+  const val = (v, ph) => v ? esc(v) : `<span class="muted">${ph}</span>`;
+  const contact = `<section class="card pad pv-card" id="pvContact"><div class="pv-h"><b>Contact &amp; ID</b></div><dl class="pf-dl pv-dl">${row('users', 'Name', esc(m.name))}${row('phone', 'Phone', val(m.phone && m.phone !== '\u2014' ? m.phone : '', 'Not added'))}${row('globe', m.telegram && !m.email ? 'Telegram' : 'Email', val(m.email || m.telegram, 'Not added'))}${row('shield', 'ID number', val(m.idNo, 'Not added'))}</dl></section>`;
+  const head = `<section class="card pv-head"><div class="pv-banner pv-b-${bannerTone(e.tier)}" aria-hidden="true"></div><div class="pv-body"><span class="pv-av">${avatar(m)}</span><div class="pv-acts">${gate('member.edit', `<button type="button" class="btn" data-act="pfEdit">${ico('edit')}<span>Edit profile</span></button>`)}${can('onboard.create') ? `<button class="btn primary" data-act="renew" data-id="${e.id}">${ico('receipt')}<span>Renew / change plan</span></button>` : ''}</div>
+    <h2>${esc(m.name)}${st === 'ACTIVE' ? `<span class="pv-ver" title="Active member">${ico('tick')}</span>` : ''}</h2><p class="pv-handle"><span class="muted">${esc(m.id)}</span> \u00b7 <b>${esc(e.tier)}</b> \u00b7 ${m.parentId ? 'Dependent \u00b7 ' + esc(m.rel) : 'Main member'}</p>
+    <div class="pv-meta"><span>${ico('pin')}${esc(br.name || '\u2014')}</span><span>${ico('card')}${esc(m.card || 'No personal card')}</span><span>${ico('cal')}Joined ${show(m.joined)}</span>${badge(m.inside ? 'INSIDE' : 'OUTSIDE')}</div></div>${tabs}</section>`;
+  let main;
+  if (tab === 'family') main = `<div class="pv-one">${pfFamily(m)}</div>`;
+  else if (tab === 'bookings') main = `<div class="pv-one">${pfBookTable(m)}${pfFreeze(m, x)}</div>`;
+  else if (tab === 'billing') main = `<div class="pv-one">${pfBilling(m)}</div>`;
+  else if (tab === 'card') main = `<div class="pv-one">${pfCards(m)}</div>`;
+  else main = `<div class="pv-grid"><div class="pv-col">${complete}${about}${contact}</div><div class="pv-col">${pfActivity(m, x)}</div></div>`;
+  return `<div class="page-head pf-head"><div class="pf-title"><button type="button" class="btn small" data-act="pfBack">${ico('arrowl')}<span>Members</span></button></div></div>${head}<div class="pv-main">${main}</div>`;
 }
 
 function memCardsSec(m) {
@@ -2623,7 +2857,7 @@ function render() {
   if (ui.profile && !(ui.tab === 'members' && member(ui.profile))) ui.profile = null;
   $('#page').innerHTML = ui.settingsPage ? pSettings() : ui.profile ? pProfile(ui.profile) : TABS_FN[ui.tab]();
   const m = ui.modal;
-  $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), delUsers: () => mDelUsers(), delBranches: () => mDelBranches(), delRooms: () => mDelRooms(), cancelClasses: () => mCancelClasses(), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPlans: () => mDelPlans(), delPromo: () => mDelPromo(m.id), delPromos: () => mDelPromos(), delDisc: () => mDelDisc(m.id), club: mClub, delClub: () => mDelClub(m.id) }[m.type])() : '';
+  $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), memEdit: () => mEditMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), delUsers: () => mDelUsers(), delBranches: () => mDelBranches(), delRooms: () => mDelRooms(), cancelClasses: () => mCancelClasses(), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPlans: () => mDelPlans(), delPromo: () => mDelPromo(m.id), delPromos: () => mDelPromos(), delDisc: () => mDelDisc(m.id), club: mClub, delClub: () => mDelClub(m.id) }[m.type])() : '';
   const dw = ui.drawer, dkey = dw ? dw.type + ':' + (dw.id || '') : null, droot = $('#drawerRoot'), dbody = droot.querySelector('.dl-body'), dscroll = dbody ? dbody.scrollTop : 0;
   droot.classList.toggle('still', !!dkey && dkey === ui.dkey); ui.dkey = dkey;
   droot.innerHTML = dw ? (dw.type === 'manage' ? dManage(dw.id) : dw.type === 'class' ? dClass() : dw.type === 'plan' ? dPlan(dw.id) : dw.type === 'branch' ? dBranch(dw.id) : dw.type === 'room' ? dRoom(dw.id) : dw.type === 'promo' ? dPromo(dw.id) : dw.type === 'disc' ? dDisc(dw.id) : dw.type === 'assist' ? dAssist() : dUser(dw.id)) : '';
@@ -2749,8 +2983,13 @@ document.addEventListener('click', ev => {
     case 'mgPanel': ui.mgPanel = ui.mgPanel === id ? null : id; render(); break;
     case 'mgReinstate': { if (!can('member.override')) return toast(RBAC.needAction('member.override'), 'err'); const m = member(ui.drawer && ui.drawer.id); if (!m) return; const e = main(m); e.suspended = false; e.suspendReason = ''; notify('alert', 'Account reinstated', `${e.name} (${e.id}) is active again`); render(); break; }
     case 'mgRefund': case 'mgVoid': { const pk = a === 'mgRefund' ? 'receipt.refund' : 'receipts.all'; if (!can(pk)) return toast(RBAC.needAction(pk), 'err'); const r = S.receipts.find(x => x.id === id); if (!r || (r.status && r.status !== 'PAID')) return; const key = a + id; if (ui.mgConfirm !== key) { ui.mgConfirm = key; render(); return; } ui.mgConfirm = ''; const note = rollbackMembership(r); r.status = a === 'mgRefund' ? 'REFUNDED' : 'VOID'; const mm = member(r.memberId); notify('payment', a === 'mgRefund' ? 'Payment refunded' : 'Invoice voided', `${r.id} \u00b7 ${mm ? mm.name : r.memberId} \u00b7 ${money(r.total)}${note ? ' \u00b7 ' + note : ''}`, r.branch, r.memberId); render(); break; }
-    case 'memProfile': if (member(id)) { ui.drawer = null; ui.modal = null; ui.tab = 'members'; ui.profile = id; render(); window.scrollTo(0, 0); } break;
+    case 'memProfile': if (member(id)) { ui.drawer = null; ui.modal = null; ui.tab = 'members'; ui.profile = id; ui.pfTab = 'profile'; ui.pfAct = 'all'; ui.pfq = ''; ui.pfmq = ''; ui.pfbq = ''; ui.pfbs = 'all'; pgReset('pfbk'); ui.pfiq = ''; ui.pfis = 'all'; pgReset('pfinv'); pgReset('pfact'); render(); window.scrollTo(0, 0); } break;
     case 'mgFull': { const i = ui.drawer && ui.drawer.id; ui.drawer = null; if (member(i)) { ui.tab = 'members'; ui.profile = i; ui.modal = null; render(); window.scrollTo(0, 0); } else render(); break; }
+    case 'pfTab': { const bar = document.querySelector('.pv-tabs'), top0 = bar ? bar.getBoundingClientRect().top : 0; ui.pfTab = id; render(); const nb = document.querySelector('.pv-tabs'); if (nb) window.scrollBy(0, nb.getBoundingClientRect().top - top0); break; }
+    case 'pfmClear': ui.pfmq = ''; render(); { const i = document.querySelector('#pfmq'); if (i) i.focus(); } break;
+    case 'pfEdit': if (!can('member.edit') || !ui.profile) break; ui.drawer = null; ui.em = null; ui.modal = { type: 'memEdit', id: ui.profile }; render(); break;
+    case 'emPhotoDel': emCapture(); if (ui.em) ui.em.photo = null; render(); break;
+    case 'pfActCsv': { const m = member(id); if (!m) break; const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"', rows = [['When', 'Type', 'Event', 'Detail']].concat(pfEvents(m, pfStats(m)).map(e => [e.t, e.k, e.h, e.s])); downloadBlob(new Blob([rows.map(r => r.map(q).join(',')).join('\n')], { type: 'text/csv' }), 'activity-' + m.id + '.csv'); toast('Activity downloaded.'); break; }
     case 'pfBack': ui.profile = null; render(); window.scrollTo(0, 0); break;
     case 'receipt': openModal('receipt', id); break;
     case 'cwk': ui.cpage = 1; ui.cwk = +id === 0 ? mondayOf(TODAY) : addDays(cwk(), 7 * +id); render(); break;
@@ -2773,6 +3012,7 @@ document.addEventListener('click', ev => {
     case 'cPg': { const per = ui.cper || 10, count = Math.max(1, Math.ceil(classList().length / per)); ui.cpage = id === 'first' ? 1 : id === 'prev' ? Math.max(1, (ui.cpage || 1) - 1) : id === 'next' ? Math.min(count, (ui.cpage || 1) + 1) : count; $('#cbody').innerHTML = classBody(); const t = $('#cbody'); if (t && t.scrollIntoView) t.scrollIntoView({ block: 'nearest' }); break; }
     case 'classEdit': { if (!can('class.manage')) return; const x = session(id); if (!x) return; const st = sStatus(x)[0]; if (st === 'CANCELLED_BY_CLUB' || st === 'COMPLETED') return toast('Only upcoming or in-progress classes can be edited.', 'info'); const bid = roomBranch(x.loc) || primaryBranch().id; ui.modal = null; ui.cf = { editId: x.id, branch: bid, title: x.title, type: x.type, coach: x.coach, date: x.date, endDate: x.date, start: x.time, end: sEnd(x), room: x.loc, cap: String(x.cap), recur: false, days: [1, 3, 5], weeks: '4', plans: (x.plans && x.plans.length ? x.plans : S.tiers.filter(t => tierAt(t, bid)).map(t => t.name)).slice() }; ui.drawer = { type: 'class' }; ui.dfocus = true; render(); break; }
     case 'shiftXls': { if (!RBAC.tabAllowed(S.role, 'shift')) return; const name = 'shift-report_' + [...new Set(periodRange())].join('_') + '.xlsx'; downloadBlob(xlsxBook(shiftSheets()), name); audit('Payments', 'Report exported', 'Shift report to Excel \u00b7 ' + name); toast('Excel report downloaded: ' + name, 'ok'); break; }
+    case 'roseSel': ui.roseSel = id || null; render(); break;
     case 'repXls': { const inc = id === 'income'; if (inc ? !RBAC.tabAllowed(S.role, 'receipts') : !RBAC.tabAllowed(S.role, 'memreport')) return; const [a, b] = periodRange(), name = inc ? 'income-report_' + (can('receipts.all') ? a + '_to_' + b : TODAY) + '.xlsx' : 'member-report_' + TODAY + '.xlsx'; downloadBlob(xlsxBook(inc ? incomeSheets() : memReportSheets()), name); audit(inc ? 'Payments' : 'Members', 'Report exported', (inc ? 'Income' : 'Member') + ' report to Excel \u00b7 ' + name); toast('Excel report downloaded: ' + name, 'ok'); break; }
     case 'classNew': if (can('class.manage')) { ui.modal = null; ui.cf = applyClassSample(blankClass()); ui.drawer = { type: 'class' }; ui.dfocus = true; render(); } break;
     case 'cfType': ui.cf.type = id; if (id === 'Court') { const ok = S.tiers.filter(t => t.courts).map(t => t.name); ui.cf.plans = ui.cf.plans.filter(p => ok.includes(p)); if (!ui.cf.plans.length) ui.cf.plans = ok; ui.cf.cap = '4'; } rerenderDrawer(); break;
@@ -3079,7 +3319,7 @@ document.addEventListener('submit', ev => {
     ui.drawer = null; render(); return;
   }
   if (k === 'tap') { if (!can('card.tap')) return; tapCard(E.code.value); render(); return; }
-  if (k === 'edit') { if (!can('member.edit')) return; const m = member(f.dataset.id); if (!E.nm.value.trim()) return err(f, 'Name is required.'); const ct = parseContact(E.contact.value); if (!ct) return err(f, 'Enter a valid email or Telegram username (@username).'); const idn = E.idNo.value.trim(); if (idn && !ID_RE.test(idn)) return err(f, 'ID number should be 4\u201320 letters, digits, spaces or dashes.'); const oldPh = m.phone; m.name = E.nm.value.trim(); m.phone = E.phone.value.trim(); m.email = ct.email; m.telegram = ct.telegram; m.idNo = idn; audit('Members', 'Member updated', m.name + ' \u00b7 ' + m.id, null, oldPh !== m.phone ? ['-phone: ' + oldPh, '+phone: ' + m.phone] : undefined); toast('Member updated.'); render(); return; }
+  if (k === 'edit') { if (!can('member.edit')) return; const m = member(f.dataset.id); if (E.first) E.nm.value = (E.first.value + ' ' + (E.last ? E.last.value : '')).replace(/\s+/g, ' ').trim(); if (!E.nm.value.trim()) return err(f, 'Name is required.'); const ct = parseContact(E.contact.value); if (!ct) return err(f, 'Enter a valid email or Telegram username (@username).'); const idn = E.idNo.value.trim(); if (idn && !ID_RE.test(idn)) return err(f, 'ID number should be 4\u201320 letters, digits, spaces or dashes.'); const oldPh = m.phone; m.name = E.nm.value.trim(); m.phone = E.phone.value.trim(); m.email = ct.email; m.telegram = ct.telegram; m.idNo = idn; if (ui.em && ui.em.id === m.id && ui.em.photo !== undefined) m.photo = ui.em.photo || null; audit('Members', 'Member updated', m.name + ' \u00b7 ' + m.id, null, oldPh !== m.phone ? ['-phone: ' + oldPh, '+phone: ' + m.phone] : undefined); toast('Member updated.'); if (ui.modal && ui.modal.type === 'memEdit') { ui.modal = null; ui.em = null; } render(); return; }
   if (k === 'addDep') {
     if (!can('member.edit')) return;
     const h = member(f.dataset.id), t = tier(h.tier), nm = E.nm.value.trim();
@@ -3328,6 +3568,10 @@ document.addEventListener('input', ev => {
   if (ev.target.id === 'bq') { ui.bq = ev.target.value; pgReset('branches'); pgRefresh('branches'); return; }
   if (ev.target.id === 'fpq') { ui.fpq = ev.target.value; pgReset('fzpend'); pgRefresh('fzpend'); return; }
   if (ev.target.id === 'fq') { ui.fq = ev.target.value; pgReset('freeze'); pgRefresh('freeze'); return; }
+  if (ev.target.id === 'pfmq') { ui.pfmq = ev.target.value; { const x = document.querySelector('.fm-x'); if (x) x.hidden = !ev.target.value; } const mm = member(ui.profile), b = $('#pfamBody'); if (mm && b) b.innerHTML = pfFamBody(mm); return; }
+  if (ev.target.id === 'pfiq') { ui.pfiq = ev.target.value; pgReset('pfinv'); pgRefresh('pfinv'); return; }
+  if (ev.target.id === 'pfbq') { ui.pfbq = ev.target.value; pgReset('pfbk'); pgRefresh('pfbk'); return; }
+  if (ev.target.id === 'pfq') { ui.pfq = ev.target.value; pgReset('pfact'); pgRefresh('pfact'); return; }
   if (ev.target.id === 'xq') { ui.xq = ev.target.value; pgReset('access'); pgRefresh('access'); return; }
   if (ev.target.id === 'cq') { ui.cq = ev.target.value; ui.cpage = 1; $('#cbody').innerHTML = classBody(); const cc = $('#cchips'); if (cc) cc.innerHTML = chipsHtml(); return; }
   if (ev.target.id === 'cancelReason') { ui.cancelReason = ev.target.value; return; }
@@ -3349,6 +3593,9 @@ document.addEventListener('change', ev => {
   if (t.name === 'isFamily') { const fi = t.closest('form').querySelector('input[name=maxDeps]'); if (fi) { fi.disabled = !t.checked; if (t.checked && !(+fi.value >= 1)) fi.value = 2; if (!t.checked) fi.value = ''; } return; }
   if (t.name === 'unl' && t.closest('form[data-form=room]')) { const mi = t.closest('form').querySelector('input[name=max]'); mi.disabled = t.checked; if (t.checked) mi.value = ''; return; }
   if (t.id === 'roleSel') { setRole(t.value); return; }
+  if (t.id === 'pfis') { ui.pfis = t.value; pgReset('pfinv'); pgRefresh('pfinv'); return; }
+  if (t.id === 'pfbs') { ui.pfbs = t.value; pgReset('pfbk'); pgRefresh('pfbk'); return; }
+  if (t.id === 'pfaf') { ui.pfAct = t.value; pgReset('pfact'); pgRefresh('pfact'); return; }
   if (t.id === 'pfrom' || t.id === 'pto') { if (t.value) { ui[t.id] = t.value; pgReset('shift'); render(); } return; }
   if (t.id === 'xev' || t.id === 'xrs') { ui[t.id] = t.value; pgReset('access'); pgRefresh('access'); return; }
   if (t.name && t.name.startsWith('mode_') && t.closest('.ent-row')) { const row = t.closest('.ent-row'), on = t.value === 'limited', li = row.querySelector('input[type=number]'); li.disabled = !on; row.classList.toggle('lm', on); row.classList.toggle('no', t.value === 'none'); row.querySelector('select[name^=per_]').disabled = !on; if (on && !li.value) li.value = 2; return; }
@@ -3376,6 +3623,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.pref) { prefs[t.dataset.pref] = t.value; savePrefs(); applyTheme(); render(); return; }
   if (t.id === 'sbAvail') { ui.subAvail = t.checked; render(); return; }
   if (t.id === 'qbAvail') { ui.qb.avail = t.checked; render(); return; }
+  if (t.id === 'emPhoto') { emCapture(); const fl = t.files[0]; t.value = ''; readPhoto(fl, 160, d => { if (ui.em) { ui.em.photo = d; render(); } }); return; }
   if (t.id === 'profPhoto') { setProfPhoto(t.files[0]); return; }
   if (t.id === 'memImp') { const f = t.files[0]; t.value = ''; if (can('member.import')) memImportFile(f); return; }
   if (t.id === 'photoIn') { setObPhoto(t.files[0]); return; }
