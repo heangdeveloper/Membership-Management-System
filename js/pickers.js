@@ -22,6 +22,7 @@
   function close(refocus) {
     if (!pop) return;
     var el = ctx && ctx.el;
+    if (ctx && ctx.kind === 'time' && ctx.dirty && !ctx.cancel) commitTime();
     lastClosed = { el: el, at: Date.now() };
     pop.remove(); pop = null; ctx = null;
     if (refocus && el && document.contains(el)) { try { el.focus({ preventScroll: true }); } catch (e) { el.focus(); } }
@@ -115,7 +116,7 @@
   /* ---------- date ---------- */
   function openDate(inp) {
     var cur = parse(inp.value), today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-    ctx = { kind: 'date', el: inp, view: cur ? new Date(cur.getFullYear(), cur.getMonth(), 1) : new Date(today.getFullYear(), today.getMonth(), 1), focus: cur || today, min: parse(inp.min), max: parse(inp.max), today: today };
+    ctx = { kind: 'date', el: inp, view: cur ? new Date(cur.getFullYear(), cur.getMonth(), 1) : new Date(today.getFullYear(), today.getMonth(), 1), focus: cur || today, min: parse(inp.min), max: parse(inp.max), today: today, mode: 'day', ys: 0 };
     mount('', 'pk-date');
     paintDate(false);
     place(inp, 288);
@@ -124,28 +125,56 @@
       var a = b.dataset.pk;
       if (a === 'day') { if (!b.disabled) pickDay(parse(b.dataset.d)); }
       else if (a === 'prev') shiftMonth(-1); else if (a === 'next') shiftMonth(1);
+      else if (a === 'vmonth') { ctx.mode = ctx.mode === 'month' ? 'day' : 'month'; paintDate(false); }
+      else if (a === 'vyear') { ctx.mode = ctx.mode === 'year' ? 'day' : 'year'; ctx.ys = ctx.view.getFullYear() - 5; paintDate(false); }
+      else if (a === 'vback') { ctx.mode = 'day'; paintDate(false); }
+      else if (a === 'setm') { ctx.view = new Date(ctx.view.getFullYear(), +b.dataset.v, 1); ctx.focus = new Date(ctx.view.getFullYear(), ctx.view.getMonth(), Math.min(ctx.focus.getDate(), 28)); ctx.mode = 'day'; paintDate(false); }
+      else if (a === 'sety') { ctx.view = new Date(+b.dataset.v, ctx.view.getMonth(), 1); ctx.focus = new Date(+b.dataset.v, ctx.view.getMonth(), Math.min(ctx.focus.getDate(), 28)); ctx.mode = 'month'; paintDate(false); }
       else if (a === 'pyear') shiftMonth(-12); else if (a === 'nyear') shiftMonth(12);
       else if (a === 'today') { var t = ctx.today; if (ok(t)) pickDay(t); else { ctx.view = new Date(t.getFullYear(), t.getMonth(), 1); paintDate(false); } }
       else if (a === 'clear') { var el = ctx.el; el.value = ''; close(true); fire(el); }
     });
   }
   function ok(d) { return !(ctx.min && d < ctx.min) && !(ctx.max && d > ctx.max); }
-  function shiftMonth(n) { ctx.view = new Date(ctx.view.getFullYear(), ctx.view.getMonth() + n, 1); paintDate(false); }
+  function shiftMonth(n) { if (ctx.mode === 'year') { ctx.ys += n * 12; paintDate(false); return; } if (ctx.mode === 'month') n *= 12; ctx.view = new Date(ctx.view.getFullYear(), ctx.view.getMonth() + n, 1); paintDate(false); }
   function pickDay(d) { var el = ctx.el, v = iso(d), changed = el.value !== v; el.value = v; close(true); if (changed) fire(el); }
   function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
   function paintDate(focusDay) {
+    if (ctx.mode && ctx.mode !== 'day') return paintMY();
     var v = ctx.view, y = v.getFullYear(), m = v.getMonth(), sel = parse(ctx.el.value);
     var first = new Date(y, m, 1), off = (first.getDay() + 6) % 7, start = addDays(first, -off), cells = '';
     for (var i = 0; i < 42; i++) {
       var d = addDays(start, i), out = d.getMonth() !== m, dis = !ok(d), isSel = sel && iso(sel) === iso(d), isTod = iso(d) === iso(ctx.today), isFoc = iso(d) === iso(ctx.focus);
       cells += '<button type="button" data-pk="day" data-d="' + iso(d) + '" class="pk-d' + (out ? ' out' : '') + (isSel ? ' on' : '') + (isTod ? ' today' : '') + '" tabindex="' + (isFoc ? 0 : -1) + '"' + (dis ? ' disabled' : '') + ' aria-label="' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear() + '"' + (isSel ? ' aria-pressed="true"' : '') + '>' + d.getDate() + '</button>';
     }
-    pop.innerHTML = '<div class="pk-head"><button type="button" class="pk-nav" data-pk="pyear" aria-label="Previous year">' + LL + '</button><button type="button" class="pk-nav" data-pk="prev" aria-label="Previous month">' + L + '</button><div class="pk-title" aria-live="polite">' + esc(tr(MONTHS[m])) + ' ' + y + '</div><button type="button" class="pk-nav" data-pk="next" aria-label="Next month">' + R + '</button><button type="button" class="pk-nav" data-pk="nyear" aria-label="Next year">' + RR + '</button></div>' +
+    pop.innerHTML = '<div class="pk-head"><button type="button" class="pk-nav" data-pk="prev" aria-label="Previous month">' + L + '</button><div class="pk-title" aria-live="polite"><button type="button" class="pk-ty" data-pk="vmonth" aria-label="Choose month and year">' + esc(tr(MONTHS[m])) + ' ' + y + '</button></div><button type="button" class="pk-nav" data-pk="next" aria-label="Next month">' + R + '</button></div>' +
       '<div class="pk-dow">' + DOW.map(function (d) { return '<span>' + tr(d) + '</span>'; }).join('') + '</div><div class="pk-grid" role="grid">' + cells + '</div>' +
-      '<div class="pk-foot"><button type="button" class="pk-link" data-pk="today">' + tr('Today') + '</button>' + (ctx.el.required ? '<span></span>' : '<button type="button" class="pk-link" data-pk="clear">' + tr('Clear') + '</button>') + '</div>';
+      '<div class="pk-tfoot pk-dfoot">' + (ctx.el.required ? '<span></span>' : '<button type="button" class="pk-tclear" data-pk="clear">' + tr('Clear') + '</button>') + '<button type="button" class="pk-tok" data-pk="today">' + tr('Today') + '</button></div>';
     if (focusDay) { var f = pop.querySelector('.pk-d[tabindex="0"]'); if (f) f.focus(); }
   }
+
+  /* month / year quick pick: the title of the calendar switches to a month grid or a year grid */
+  function paintMY() {
+    var v = ctx.view, y = v.getFullYear(), m = v.getMonth(), cells = '', i, body, title, sel = parse(ctx.el.value);
+    if (ctx.mode === 'month') {
+      for (i = 0; i < 12; i++) {
+        var f = new Date(y, i, 1), l = new Date(y, i + 1, 0), dis = (ctx.min && l < ctx.min) || (ctx.max && f > ctx.max);
+        cells += '<button type="button" class="pk-my' + (i === m ? ' on' : '') + (y === ctx.today.getFullYear() && i === ctx.today.getMonth() ? ' today' : '') + '" data-pk="setm" data-v="' + i + '"' + (dis ? ' disabled' : '') + '>' + esc(tr(MONTHS[i]).slice(0, 3)) + '</button>';
+      }
+      title = '<button type="button" class="pk-ty" data-pk="vyear">' + y + '</button>';
+    } else {
+      for (i = 0; i < 12; i++) {
+        var yy = ctx.ys + i, dis2 = (ctx.min && yy < ctx.min.getFullYear()) || (ctx.max && yy > ctx.max.getFullYear());
+        cells += '<button type="button" class="pk-my' + (yy === y ? ' on' : '') + (yy === ctx.today.getFullYear() ? ' today' : '') + '" data-pk="sety" data-v="' + yy + '"' + (dis2 ? ' disabled' : '') + '>' + yy + '</button>';
+      }
+      title = '<span class="pk-ty static">' + ctx.ys + ' \u2013 ' + (ctx.ys + 11) + '</span>';
+    }
+    pop.innerHTML = '<div class="pk-head"><button type="button" class="pk-nav" data-pk="prev" aria-label="Previous">' + L + '</button><div class="pk-title">' + title + '</div><button type="button" class="pk-nav" data-pk="next" aria-label="Next">' + R + '</button></div>' +
+      '<div class="pk-mygrid">' + cells + '</div>' +
+      '<div class="pk-tfoot pk-dfoot"><span></span><button type="button" class="pk-tok" data-pk="vback">' + tr('Back to days') + '</button></div>';
+  }
   function dateKey(e) {
+    if (ctx.mode && ctx.mode !== 'day') return false;
     var f = ctx.focus, n = null;
     if (e.key === 'ArrowLeft') n = addDays(f, -1); else if (e.key === 'ArrowRight') n = addDays(f, 1);
     else if (e.key === 'ArrowUp') n = addDays(f, -7); else if (e.key === 'ArrowDown') n = addDays(f, 7);
@@ -159,16 +188,50 @@
     return true;
   }
 
+  /* ---------- time ---------- */
+  function openTime(inp) {
+    var m = /^(\d{1,2}):(\d{2})/.exec(inp.value || ''), h24 = m ? +m[1] : 9, mi = m ? +m[2] : 0;
+    var stepMin = Math.max(1, Math.round((+inp.step || 300) / 60)); if (stepMin < 5) stepMin = 5;
+    ctx = { kind: 'time', el: inp, h: h24 % 12 || 12, m: mi, ap: h24 >= 12 ? 'PM' : 'AM', step: stepMin, dirty: false, had: !!m };
+    mount('', 'pk-time'); paintTime(true); place(inp, 220);
+    pop.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-pt]'); if (!b) return;
+      var a = b.dataset.pt;
+      if (a === 'h') ctx.h = +b.dataset.v; else if (a === 'm') ctx.m = +b.dataset.v; else if (a === 'ap') ctx.ap = b.dataset.v;
+      else if (a === 'ok') { ctx.dirty = true; close(true); return; }
+      else if (a === 'clear') { ctx.cancel = true; var el = ctx.el; el.value = ''; close(true); fire(el); return; }
+      ctx.dirty = true; paintTime(false);
+    });
+  }
+  function timeVal() { return pad((ctx.h % 12) + (ctx.ap === 'PM' ? 12 : 0)) + ':' + pad(ctx.m); }
+  function commitTime() { var el = ctx.el, v = timeVal(), changed = el.value !== v; el.value = v; if (changed) fire(el); }
+  function paintTime(first) {
+    var hs = '', ms = '', i, old = first ? [] : Array.prototype.map.call(pop.querySelectorAll('.pk-tcol'), function (c) { return c.scrollTop; });
+    for (i = 1; i <= 12; i++) hs += '<button type="button" role="option" class="pk-t' + (ctx.h === i ? ' on' : '') + '" data-pt="h" data-v="' + i + '" aria-selected="' + (ctx.h === i) + '">' + pad(i) + '</button>';
+    for (i = 0; i < 60; i++) ms += '<button type="button" role="option" class="pk-t' + (ctx.m === i ? ' on' : '') + '" data-pt="m" data-v="' + i + '" aria-selected="' + (ctx.m === i) + '">' + pad(i) + '</button>';
+    var seg = ['AM', 'PM'].map(function (v) { return '<button type="button" class="' + (ctx.ap === v ? 'on' : '') + '" data-pt="ap" data-v="' + v + '" aria-pressed="' + (ctx.ap === v) + '">' + v + '</button>'; }).join('');
+    pop.innerHTML = '<div class="pk-thead"><span class="pk-tdisp" aria-live="polite">' + pad(ctx.h) + '<i>:</i>' + pad(ctx.m) + '</span><div class="pk-seg" role="group" aria-label="AM or PM">' + seg + '</div></div>' +
+      '<div class="pk-tlab"><span>' + tr('Hour') + '</span><span>' + tr('Minute') + '</span></div>' +
+      '<div class="pk-tcols"><div class="pk-tcol" role="listbox" aria-label="Hour">' + hs + '</div><div class="pk-tcol" role="listbox" aria-label="Minute">' + ms + '</div></div>' +
+      '<div class="pk-tfoot">' + (ctx.el.required ? '<span></span>' : '<button type="button" class="pk-tclear" data-pt="clear">' + tr('Clear') + '</button>') + '<button type="button" class="pk-tok" data-pt="ok">' + tr('Done') + '</button></div>';
+    Array.prototype.forEach.call(pop.querySelectorAll('.pk-tcol'), function (c, n) {
+      if (!first && old[n] != null) { c.scrollTop = old[n]; return; }
+      var o = c.querySelector('.on'); if (o) c.scrollTop = o.offsetTop - c.clientHeight / 2 + o.offsetHeight / 2;
+    });
+  }
+
   /* ---------- wiring ---------- */
   function isSel(t) { return t && t.tagName === 'SELECT' && !t.multiple && !t.disabled && !t.hasAttribute('data-native') && !(t.size > 1); }
+  function isTime(t) { return t && t.tagName === 'INPUT' && t.type === 'time' && !t.disabled && !t.readOnly && !t.hasAttribute('data-native'); }
   function isDate(t) { return t && t.tagName === 'INPUT' && t.type === 'date' && !t.disabled && !t.readOnly && !t.hasAttribute('data-native'); }
 
   document.addEventListener('mousedown', function (e) {
     var t = e.target;
     if (pop && !pop.contains(t)) { var same = ctx && ctx.el === t; close(false); if (same) { e.preventDefault(); return; } }
-    var s = t.closest ? t.closest('select') : null, d = isDate(t) ? t : null;
+    var s = t.closest ? t.closest('select') : null, d = isDate(t) ? t : null, tm = isTime(t) ? t : null;
     if (isSel(s)) { e.preventDefault(); try { s.focus({ preventScroll: true }); } catch (x) { s.focus(); } openSelect(s); }
     else if (d) { e.preventDefault(); try { d.focus({ preventScroll: true }); } catch (x) { d.focus(); } openDate(d); }
+    else if (tm) { e.preventDefault(); try { tm.focus({ preventScroll: true }); } catch (x) { tm.focus(); } openTime(tm); }
   }, true);
 
   /* clicking a <label> that wraps a select would make the browser open its own list: open ours instead (or just close it) */
@@ -185,7 +248,8 @@
   }, true);
   document.addEventListener('keydown', function (e) {
     if (pop && ctx) {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); ctx.cancel = true; close(true); return; }
+      if (ctx.kind === 'time' && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); ctx.dirty = true; close(true); return; }
       if (e.key === 'Tab') { close(false); return; }
       if (ctx.kind === 'select') {
         if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
@@ -208,6 +272,7 @@
     }
     var t = e.target;
     if (isSel(t) && (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey) { e.preventDefault(); openSelect(t); }
+    else if (isTime(t) && (e.key === 'Enter' || (e.key === 'ArrowDown' && e.altKey))) { e.preventDefault(); openTime(t); }
     else if (isDate(t) && (e.key === 'Enter' || (e.key === 'ArrowDown' && e.altKey))) { e.preventDefault(); openDate(t); }
   }, true);
 

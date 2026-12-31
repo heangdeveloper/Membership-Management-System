@@ -36,7 +36,7 @@ const IC = {
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', bell: '<path d="M6 16V11a6 6 0 0112 0v5l2 2H4z"/><path d="M10 21h4"/>',
   pin: '<path d="M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>', ban: '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>', list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>', left: '<path d="M15 18l-6-6 6-6"/>', right: '<path d="M9 18l6-6-6-6"/>', search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/>', sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>', arrowl: '<path d="m12 19-7-7 7-7M19 12H5"/>', nfc: '<path d="M6 8.3a8 8 0 0 1 0 7.4M10 6.3a12 12 0 0 1 0 11.4M14 4.3a16 16 0 0 1 0 15.4M18 2.5a19 19 0 0 1 0 19"/>', phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>', sliders: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>', settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', moon: '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>', monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', chev: '<path d="M9 6l6 6-6 6"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', login: '<path d="M10 17l5-5-5-5M15 12H3M15 4h5v16h-5"/>', logout: '<path d="M14 7l-5 5 5 5M9 12h12M9 4H4v16h5"/>', upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', download: '<path d="M12 3v12m0 0 4-4m-4 4-4-4M4 21h16"/>', sheet: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/>', arrowl: '<path d="m12 19-7-7 7-7M19 12H5"/>', nfc: '<path d="M6 8.3a8 8 0 0 1 0 7.4M10 6.3a12 12 0 0 1 0 11.4M14 4.3a16 16 0 0 1 0 15.4M18 2.5a19 19 0 0 1 0 19"/>', phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>', sliders: '<path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>', settings: '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>', globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 010 18M12 3a14 14 0 000 18"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', moon: '<path d="M21 13A9 9 0 1111 3a7 7 0 0010 10z"/>', monitor: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', chev: '<path d="M9 6l6 6-6 6"/>', tick: '<path d="M5 12.5l4.5 4.5L19 7"/>', shield: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>', edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/>', login: '<path d="M10 17l5-5-5-5M15 12H3M15 4h5v16h-5"/>', logout: '<path d="M14 7l-5 5 5 5M9 12h12M9 4H4v16h5"/>', upload: '<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>'
 };
 IC.qrcode = '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v3M14 20h3M20 20h1"/>';
 IC.bank = '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 21h18"/>';
@@ -95,6 +95,13 @@ const perKh = p => p === 'week' ? '\u179f\u1794\u17d2\u178f\u17b6\u17a0\u17cd' :
 if (S.perms) RBAC.apply(S.perms);
 if (!S.users) { const seeded = seedState(); S.users = seeded.users; S.seq.user = seeded.seq.user; }
 if (!S.branches) { const sd = seedState(); S.club = sd.club; S.branches = sd.branches; S.seq.branch = sd.seq.branch; S.seq.room = sd.seq.room; }
+/* club settings defaults: timezone, logo and address */
+if (S.club) {
+  if (!S.club.tz) S.club.tz = 'Asia/Phnom_Penh';
+  if (S.club.logo === undefined) S.club.logo = '';
+  if (S.club.address === undefined) S.club.address = ((S.branches || []).find(b => b.primary) || {}).address || '';
+}
+(S.branches || []).forEach(b => { if (b.tz === undefined) b.tz = ''; if (b.logo === undefined) b.logo = ''; });
 (S.branches || []).forEach(b => { if (b.id === 'B-1' && b.name === 'Riverside — Main Club') { b.name = 'Main Club - Phnom Penh'; if (b.address === 'Sisowath Quay, Phnom Penh') b.address = '#45, Street 315, Tuek Thla, Sen Sok, Phnom Penh'; } });
 if (!S.audit) { S.audit = seedState().audit; }
 if (S.brSeedV !== 2) { const sb = seedState().branches.find(b => b.id === 'B-2'), have = S.branches.find(b => /battambang/i.test(b.name + ' ' + b.address)); if (sb) { sb.rooms.forEach(r => { r.id = 'R-' + (S.seq.room++); }); if (have) have.rooms = sb.rooms; else { sb.id = 'B-' + (S.seq.branch++); S.branches.push(sb); } } S.brSeedV = 2; }
@@ -127,6 +134,12 @@ FAC.forEach(f => { if (!S.hours.zones[f.k]) S.hours.zones[f.k] = { follow: true,
 if (!S.backup || !Array.isArray(S.backup.history)) S.backup = { enabled: true, time: '02:00', keep: 7, history: [] };
 const hhmm = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 const dayIdx = d => (d.getDay() + 6) % 7;
+/* ---------- club & branch settings: timezone helpers ---------- */
+const TZ_LIST = [['Asia/Phnom_Penh', 'Phnom Penh (UTC+7)'], ['Asia/Bangkok', 'Bangkok (UTC+7)'], ['Asia/Ho_Chi_Minh', 'Ho Chi Minh City (UTC+7)'], ['Asia/Vientiane', 'Vientiane (UTC+7)'], ['Asia/Singapore', 'Singapore (UTC+8)'], ['Asia/Kuala_Lumpur', 'Kuala Lumpur (UTC+8)'], ['Asia/Manila', 'Manila (UTC+8)'], ['Asia/Shanghai', 'China (UTC+8)'], ['Asia/Seoul', 'Seoul (UTC+9)'], ['Asia/Tokyo', 'Tokyo (UTC+9)'], ['UTC', 'UTC']];
+const tzOf = branchId => { const b = branchId && S.branches.find(x => x.id === branchId); return (b && b.tz) || (S.club && S.club.tz) || 'Asia/Phnom_Penh'; };
+/* a Date whose local fields read as the wall-clock time in that timezone */
+const nowIn = tz => { try { return new Date(new Date().toLocaleString('en-US', { timeZone: tz })); } catch (e) { return new Date(); } };
+const clubNow = () => nowIn(tzOf(myBranch()));
 /* opening window for a zone on a date: a zone can never be open while the club is closed */
 function hoursAt(zoneKey, d) {
   const g = S.hours.global[dayIdx(d)]; if (!g || g.closed) return { closed: true };
@@ -136,7 +149,7 @@ function hoursAt(zoneKey, d) {
   return open < close ? { open, close } : { closed: true };
 }
 const hoursText = h => h.closed ? 'Closed' : h.open + '\u2013' + h.close;
-const isOpenNow = (zoneKey, d) => { d = d || new Date(); const h = hoursAt(zoneKey, d), t = hhmm(d); return !h.closed && t >= h.open && t < h.close; };
+const isOpenNow = (zoneKey, d) => { d = d || clubNow(); const h = hoursAt(zoneKey, d), t = hhmm(d); return !h.closed && t >= h.open && t < h.close; };
 const BK_PREFIX = 'riverside-mms-bk-';
 const bkKb = n => (n / 1024 < 10 ? (n / 1024).toFixed(1) : Math.round(n / 1024)) + ' KB';
 const bkTodayAuto = () => S.backup.history.some(h => h.kind === 'auto' && h.date === TODAY);
@@ -343,7 +356,8 @@ function renderNav() {
 /* Sidebar header: club name + the branch in view. Admin gets a menu to switch; other roles see their own branch. */
 function brandHtml() {
   const cn = (S.club && S.club.name) || 'Riverside Sports Club', b = myBranch(), name = b ? branchName(b) : 'All branches', can_ = S.role === 'admin';
-  const inner = `<div class="logo br-av" aria-hidden="true">${esc(cn.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase())}</div><div class="br-t"><b>${esc(cn)}</b><span>${esc(name)}</span></div>`;
+  const lgSrc = (S.branches.find(x => x.id === b) || {}).logo || (S.club && S.club.logo) || '';
+  const inner = `<div class="logo br-av" aria-hidden="true">${lgSrc ? `<img src="${esc(lgSrc)}" alt="">` : esc(cn.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase())}</div><div class="br-t"><b>${esc(cn)}</b><span>${esc(name)}</span></div>`;
   if (!can_) return `<div class="brand br-card" title="${esc(name)}">${inner}</div>`;
   const row = (id, label, icon, sub) => `<button type="button" class="br-item${b === id ? ' on' : ''}" role="menuitemradio" aria-checked="${b === id}" data-act="setBranch" data-id="${id}"><em class="br-ic">${ico(icon)}</em><span><b>${esc(label)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${b === id ? `<i aria-hidden="true">${ico('check')}</i>` : ''}</button>`;
   return `<div class="br-wrap"><button type="button" class="brand br-card br-btn" data-act="toggleBranch" aria-haspopup="menu" aria-expanded="${!!ui.brOpen}" aria-label="Switch branch, current: ${esc(name)}">${inner}<svg class="br-caret" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5M7 9l5-5 5 5"/></svg></button>
@@ -687,7 +701,7 @@ const openSession = (m, door) => { const last = [...S.visits].filter(v => v.memb
 function decide(m, door) {
   const st = status(m); if (st !== 'ACTIVE') return { ok: false, reason: st };
   const f = facOfDoor(door);
-  if (S.hours.enforce && !isOpenNow(f ? f.k : null)) return { ok: false, reason: 'OUTSIDE_HOURS', hrs: hoursText(hoursAt(f ? f.k : null, new Date())) };
+  if (S.hours.enforce && !isOpenNow(f ? f.k : null)) return { ok: false, reason: 'OUTSIDE_HOURS', hrs: hoursText(hoursAt(f ? f.k : null, clubNow())) };
   if (!f) return { ok: true };
   const e = entOf(tier(main(m).tier), f.k), extra = (m.access || []).includes(f.n);
   if (OPEN_OK.includes(e.mode) || extra) return { ok: true };
@@ -1875,7 +1889,7 @@ function branchBody() {
   const bar = nSel ? `<div class="cs-hsel bt-bar" role="status"><label class="cs-hsel-cb">${allCb}</label><b>${nSel} selected</b><span class="cs-hsel-r">${gateH('club.manage', `<button type="button" class="btn small cs-b-cancel" data-act="bSelDelAsk" ${nDel ? '' : 'disabled'}>${ico('trash')}Delete branches (${nDel})</button>`)}</span></div>` : '';
   const rows = pg.list.map(b => { const live = b.rooms.filter(r => r.state !== 'maintenance'), unl = live.some(r => r.max == null), total = live.reduce((n, r) => n + (r.max || 0), 0);
     const del = b.primary ? (can_ ? '<span class="tip" data-tip="The primary branch can\u2019t be deleted. Set another branch as primary first.">' + ia('brDelAsk', b.id, 'trash', 'Delete branch (primary branch can\u2019t be deleted)', 'dng', 'disabled aria-disabled="true"') + '</span>' : '') : gate('club.manage', ia('brDelAsk', b.id, 'trash', 'Delete branch', 'dng'));
-    return '<tr data-has-rooms="' + hasRooms(b) + '" data-act="brRooms" data-id="' + b.id + '" title="Show rooms of ' + esc(b.name) + '" class="' + (b.open ? '' : 'cs-off ') + (sel[b.id] ? 'sel' : '') + '"><td class="mt-cb" data-act="bSel" data-id="' + b.id + '"><input type="checkbox" aria-label="Select ' + esc(b.name) + '" data-act="bSel" data-id="' + b.id + '" ' + (sel[b.id] ? 'checked' : '') + '></td><td><div class="b">' + esc(b.name) + '</div><div class="muted sm bt-ad">' + esc(b.address) + '</div></td><td><span class="pb ' + (b.primary ? 'pri' : '') + '">' + (b.primary ? 'Primary Branch' : 'Branch') + '</span></td><td class="nowrap">' + esc(b.phone || '\u2014') + '<div class="muted sm">Mon\u2013Fri ' + hrs(b.wd) + '</div><div class="muted sm">Sat\u2013Sun ' + hrs(b.we) + '</div></td><td>' + (hasRooms(b) ? '<div class="b">' + b.rooms.length + ' room' + (b.rooms.length === 1 ? '' : 's') + '</div><div class="muted sm">' + (unl ? 'Unlimited' + (total ? ' + ' + total : '') : total) + ' capacity</div>' : '<span class="bt-nr">No rooms</span><div class="muted sm">Add a room to schedule classes</div>') + '</td><td data-act="bnone"><label class="sw2"><input type="checkbox" role="switch" ' + (b.open ? 'checked' : '') + ' ' + (can_ ? '' : 'disabled') + ' data-act="brOpenTog" data-id="' + b.id + '" aria-label="' + esc(b.name) + ' open"><i></i><span class="' + (b.open ? '' : 'mtx') + '">' + (b.open ? 'Open' : 'Closed') + '</span></label></td><td class="cs-ta"><span class="row-actions">' + gate('club.manage', ia('brEdit', b.id, 'edit', 'Edit branch info')) + (b.primary ? '' : gate('club.manage', ia('brPrimary', b.id, 'star', 'Set as primary branch'))) + del + '</span></td></tr>'; }).join('') || '<tr><td colspan="7" class="empty">' + (ui.bq || (ui.bst && ui.bst !== 'all') ? 'No branches match your filters.' : 'No branches yet.') + '</td></tr>';
+    return '<tr data-has-rooms="' + hasRooms(b) + '" data-act="brRooms" data-id="' + b.id + '" title="Show rooms of ' + esc(b.name) + '" class="' + (b.open ? '' : 'cs-off ') + (sel[b.id] ? 'sel' : '') + '"><td class="mt-cb" data-act="bSel" data-id="' + b.id + '"><input type="checkbox" aria-label="Select ' + esc(b.name) + '" data-act="bSel" data-id="' + b.id + '" ' + (sel[b.id] ? 'checked' : '') + '></td><td><div class="b bt-nm">' + (b.logo ? '<img class="bt-lg" src="' + esc(b.logo) + '" alt="">' : '') + esc(b.name) + '</div><div class="muted sm bt-ad">' + esc(b.address) + '</div></td><td><span class="pb ' + (b.primary ? 'pri' : '') + '">' + (b.primary ? 'Primary Branch' : 'Branch') + '</span><div class="muted sm">ID ' + esc(b.id) + '</div></td><td class="nowrap">' + esc(b.phone || '\u2014') + '<div class="muted sm">Mon\u2013Fri ' + hrs(b.wd) + '</div><div class="muted sm">Sat\u2013Sun ' + hrs(b.we) + '</div></td><td>' + (hasRooms(b) ? '<div class="b">' + b.rooms.length + ' room' + (b.rooms.length === 1 ? '' : 's') + '</div><div class="muted sm">' + (unl ? 'Unlimited' + (total ? ' + ' + total : '') : total) + ' capacity</div>' : '<span class="bt-nr">No rooms</span><div class="muted sm">Add a room to schedule classes</div>') + '</td><td data-act="bnone"><label class="sw2"><input type="checkbox" role="switch" ' + (b.open ? 'checked' : '') + ' ' + (can_ ? '' : 'disabled') + ' data-act="brOpenTog" data-id="' + b.id + '" aria-label="' + esc(b.name) + ' open"><i></i><span class="' + (b.open ? '' : 'mtx') + '">' + (b.open ? 'Open' : 'Closed') + '</span></label></td><td class="cs-ta"><span class="row-actions">' + gate('club.manage', ia('brEdit', b.id, 'edit', 'Edit branch info')) + (b.primary ? '' : gate('club.manage', ia('brPrimary', b.id, 'star', 'Set as primary branch'))) + del + '</span></td></tr>'; }).join('') || '<tr><td colspan="7" class="empty">' + (ui.bq || (ui.bst && ui.bst !== 'all') ? 'No branches match your filters.' : 'No branches yet.') + '</td></tr>';
   return '<div class="cs-tw">' + bar + '<div class="table-wrap"><table class="al-table bt-table"><thead><tr><th class="mt-cb" data-act="bSelAll">' + allCb + '</th><th>Branch</th><th>Type</th><th>Contact</th><th>Rooms</th><th>Status</th><th class="cs-ta"><span class="sr-only">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>' + pgFoot('branches');
 }
 const AUDIT_CATS = ['Payments', 'Members', 'Classes', 'Check-in', 'Plans & promos', 'Club', 'Access', 'System'];
@@ -1921,9 +1935,35 @@ function auditPane() {
   <div class="card"><div class="toolbar"><input type="search" id="aq" placeholder="Search actor, action, detail or EV-id" aria-label="Search audit log" value="${esc(ui.aq || '')}"><select id="acat" aria-label="Filter by category"><option value="all">All categories</option>${opts(AUDIT_CATS.map(c => [c, c]), ui.acat || 'all')}</select><select id="arole" aria-label="Filter by role"><option value="all">All roles</option>${opts([['admin', 'Admin'], ['desk', 'Front Desk'], ['coach', 'Coach']], ui.arole || 'all')}</select></div>
   <div id="abody">${auditBody()}</div></div>`;
 }
+/* club-wide opening hours: one row per weekday, then optional zone / facility hours, then the gate-enforcement switch */
+function hoursEditor() {
+  const H = S.hours, g = H.global.map((d, i) => '<div class="hr-row' + (d.closed ? ' closed' : '') + '"><b>' + HDAYS_L[i] + '</b><span class="hr-t">' + stTime('go' + i, d.open) + '<i>to</i>' + stTime('gc' + i, d.close) + '</span><label class="sw2" title="Open this day"><input type="checkbox" role="switch" name="gon' + i + '" data-act="hrDay" ' + (d.closed ? '' : 'checked') + ' aria-label="' + HDAYS_L[i] + ' open"><i></i><span class="sw-t">' + (d.closed ? 'Closed' : 'Open') + '</span></label></div>').join('');
+  return '<div class="hr-list">' + g + '</div>'
+    + '<div class="st-list">' + stRow('Enforce hours at card gates', 'Deny card taps outside opening hours, with the reason \u201cOutside hours\u201d. Off = hours are informational only.', '<label class="sw2"><input type="checkbox" role="switch" name="enforce" ' + (H.enforce ? 'checked' : '') + ' aria-label="Enforce hours"><i></i></label>') + '</div>'
+    + (can('club.manage') ? '<div><button class="btn small" type="button" data-act="hrReset">Reset hours to defaults</button></div>' : '');
+}
+/* Club settings: one editor, for the club or for one branch (picked by branch ID):
+   name, logo, address, opening / closing hours and timezone. */
+function clubSettings() {
+  const ed = can('club.manage'), b = S.branches.find(x => x.id === ui.csScope), isB = !!b, c = S.club, o = isB ? b : c;
+  const cf = (lbl, name, val, ex) => `<label class="cs-f"><span>${lbl}</span><input type="${(ex && ex.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(ex && ex.attr) || ''}></label>`;
+  const clubTz = (TZ_LIST.find(t => t[0] === tzOf('')) || [])[1] || tzOf('');
+  const scope = `<div class="cs-scope"><label class="cs-f"><span>Settings for</span><select id="csScope" data-noico><option value="">Club \u00b7 all branches</option>${S.branches.map(x => `<option value="${esc(x.id)}" ${x.id === (b && b.id) ? 'selected' : ''}>${esc(x.id)} \u00b7 ${esc(x.name)}</option>`).join('')}</select></label><span class="muted cs-s">${isB ? 'Branch ' + esc(b.id) + '. A timezone left on \u201cSame as club\u201d follows the club settings.' : 'Applies to every branch. Pick a branch to give it its own name, logo, hours and timezone.'}</span></div>`;
+  const nameSec = `<section class="cp-sec"><div class="cs-sec">${isB ? 'Branch name' : 'Club name'}</div>${cf(isB ? 'Branch name *' : 'Club name *', 'nm', o.name, { attr: 'maxlength="60" placeholder="' + (isB ? 'e.g. Main Club - Toul Kork' : 'e.g. Riverside Sports Club') + '"' })}</section>`;
+  const logoSec = `<section class="cp-sec"><div class="cs-sec">Logo</div>${logoField('logo', o.logo, isB ? 'Branch logo' : 'Club logo', initials(o.name || 'Club'), !ed)}<div class="muted cs-s">${isB ? 'Shown beside the branch name and in the sidebar while this branch is selected. Empty = the club logo.' : 'Shown on receipts, member cards and the sidebar.'}</div></section>`;
+  const addrSec = `<section class="cp-sec"><div class="cs-sec">Address</div><label class="cs-f"><span>${isB ? 'Address *' : 'Address'}</span><textarea name="address" rows="2" placeholder="Street, district, city" autocomplete="off">${esc(o.address || '')}</textarea></label>${isB ? `<div class="cs-g2">${cf('Phone', 'phone', b.phone, { type: 'tel' })}${cf('Email', 'email', b.email, { type: 'email' })}</div>` : `<div class="cp-g3">${cf('City / country', 'city', c.city)}${cf('Phone', 'phone', c.phone, { type: 'tel' })}${cf('Email', 'email', c.email, { type: 'email' })}</div>`}</section>`;
+  const hrsSec = `<section class="cp-sec"><div class="cs-sec">Opening / closing hours</div>${isB
+    ? `<div class="cs-g2">${cf('Mon\u2013Fri opens', 'wd0', b.wd[0], { type: 'time' })}${cf('Mon\u2013Fri closes', 'wd1', b.wd[1], { type: 'time' })}</div><div class="cs-g2">${cf('Sat\u2013Sun opens', 'we0', b.we[0], { type: 'time' })}${cf('Sat\u2013Sun closes', 'we1', b.we[1], { type: 'time' })}</div><div class="muted cs-s">Shown to members. The club-wide hours (set under \u201cClub \u00b7 all branches\u201d) are what card gates enforce.</div>`
+    : hoursEditor()}</section>`;
+  const tzSec = `<section class="cp-sec"><div class="cs-sec">Timezone</div><div class="cp-tz"><label class="cs-f"><span>Timezone</span><select name="tz" data-noico>${isB ? tzOptions(b.tz || '', 'Same as club (' + clubTz + ')') : tzOptions(c.tz)}</select></label></div><div class="muted cs-s">Opening hours are read in this timezone.</div></section>`;
+  return `<div class="cp-card">${scope}<form class="cp-form" data-form="clubSet" data-scope="${esc(b ? b.id : '')}" autocomplete="off"><fieldset class="cs-fs" ${ed ? '' : 'disabled'}>${nameSec}${logoSec}${addrSec}${hrsSec}${tzSec}</fieldset>
+    <footer class="cp-foot"><span class="cs-err" data-err></span>${gate('club.manage', '<button class="btn primary" type="submit">Save settings</button>')}</footer></form></div>`;
+}
+/* Settings -> Club settings */
+const stClubSettings = () => '<h3>Club settings</h3><p class="muted sm st-sub">Name, logo, address, opening hours and timezone, for the whole club or for one branch.</p>' + clubSettings();
 function tabClub() {
   const pane = clubPane();   // may leave the rooms page if its branch was deleted
-  return (ui.brPage ? '' : `<div class="page-head"><div><h2>${tr('Club Branches & Rooms')}</h2><p class="muted">Club details, branches and the rooms in each branch.</p></div></div>`) + `
+  return (ui.brPage ? '' : `<div class="page-head"><div><h2>${tr('Club Branches & Rooms')}</h2><p class="muted">Branches and the rooms in each branch.</p></div></div>`) + `
   <div class="tab-pane">${pane}</div>`;
 }
 function tabUsers() {
@@ -1955,12 +1995,6 @@ function dUser(id) {
     <footer class="dl-foot"><span></span><span class="row-actions"><button class="btn" type="button" data-act="closeDrawer">Cancel</button>${gate('user.manage', `<button class="btn primary" type="submit">${u ? 'Save changes' : 'Create user'}</button>`)}</span></footer></form></aside>`;
 }
 const fld = (lbl, name, val, extra) => `<label>${lbl}<input type="${(extra && extra.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(extra && extra.attr) || ''}></label>`;
-function mClub() {
-  const c = S.club;
-  return shell('Edit club', 'Shown on receipts and the member card.', `<form class="f" data-form="club">${fld('Club name *', 'nm', c.name)}${fld('Tagline', 'tag', c.tagline)}${fld('City / country', 'city', c.city)}
-    <div class="two">${fld('Phone', 'phone', c.phone, { type: 'tel' })}${fld('Email', 'email', c.email, { type: 'email' })}</div>
-    <p class="err" data-err></p><div class="row-actions"><button class="btn primary" type="submit">Save club</button><button class="btn" type="button" data-act="close">Cancel</button></div></form>`);
-}
 function setPrimary(b) {
   const prev = S.branches.find(x => x.primary);
   S.branches.forEach(x => { x.primary = x.id === b.id; });
@@ -2027,15 +2061,24 @@ function roomsPage(b) {
   <div class="card"><div class="toolbar"><input type="search" id="rmq" placeholder="Search room or type" aria-label="Search rooms" value="${esc(ui.rmq || '')}"><select id="rmst" aria-label="Filter by status"><option value="all">All statuses</option>${opts([['active', 'Active'], ['maintenance', 'Maintenance']], ui.rmst || 'all')}</select>${gate('club.manage', `<button class="btn primary" data-act="rmNew" data-id="${b.id}">${ico('plus')}Add Room</button>`)}</div>
   <div id="rmbody">${roomsBody()}</div></div>`;
 }
+/* ---------- club / branch settings form pieces: logo and timezone ---------- */
+const tzOptions = (sel, inheritLabel) => (inheritLabel ? `<option value="">${esc(inheritLabel)}</option>` : '') + TZ_LIST.map(([v, l]) => `<option value="${v}" ${sel === v ? 'selected' : ''}>${esc(l)}</option>`).join('') + (sel && !TZ_LIST.some(t => t[0] === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)}</option>` : '');
+/* square logo picker. The picked image goes into a hidden input and the preview is swapped in place, so nothing else in the form is lost. */
+const lgSet = (box, d) => { box.querySelector('input[type=hidden]').value = d; const has = !!d; box.querySelector('.lg-pv').innerHTML = has ? '<img src="' + d + '" alt="">' : esc(box.dataset.fb || ''); box.classList.toggle('has', has); box.querySelector('.lg-ti').textContent = has ? 'Logo added' : 'Upload a logo'; box.querySelector('.lg-hint').textContent = has ? 'Drop a new image on this box to replace it.' : 'Drag & drop an image here, or browse. JPG, PNG or WebP, up to 5 MB. Cropped to a square.'; box.querySelector('.lg-bt').textContent = has ? 'Replace' : 'Browse files'; box.querySelector('.lg-del').hidden = !has; };
+const logoField = (name, src, label, fallback, dis) => `<div class="upl${src ? ' has' : ''}" data-lg data-fb="${esc(fallback)}"><span class="upl-av lg-pv">${src ? `<img src="${esc(src)}" alt="">` : esc(fallback)}</span><div class="upl-t lg-t"><b class="lg-ti">${src ? 'Logo added' : 'Upload a logo'}</b><span class="muted sm lg-hint">${src ? 'Drop a new image on this box to replace it.' : 'Drag & drop an image here, or browse. JPG, PNG or WebP, up to 5 MB. Cropped to a square.'}</span><div class="row-actions"><label class="btn small${dis ? ' disabled' : ''}" for="lg_${name}">${ico('upload')}<span class="lg-bt">${src ? 'Replace' : 'Browse files'}</span></label><button type="button" class="btn small lg-del" data-act="lgDel" ${src ? '' : 'hidden'} ${dis ? 'disabled' : ''}>${ico('trash')}Remove</button></div></div><input type="file" id="lg_${name}" class="sr-only lg-file" accept="image/png,image/jpeg,image/webp" ${dis ? 'disabled' : ''}><input type="hidden" name="${name}" value="${esc(src || '')}"></div>`;
 function dBranch(id) {
-  const b = id ? S.branches.find(x => x.id === id) : { name: '', address: '', phone: '', wd: ['06:00', '21:00'], we: ['07:00', '20:00'], khqr: '', open: true }, title = id ? 'Edit branch' : 'Add new branch';
+  const b = id ? S.branches.find(x => x.id === id) : { name: '', address: '', phone: '', wd: ['06:00', '21:00'], we: ['07:00', '20:00'], khqr: '', open: true, logo: '', tz: '', email: '' }, title = id ? 'Edit branch' : 'Add new branch';
   const cf = (lbl, name, val, extra) => `<label class="cs-f"><span>${lbl}</span><input type="${(extra && extra.type) || 'text'}" name="${name}" value="${esc(val == null ? '' : val)}" autocomplete="off" ${(extra && extra.attr) || ''}></label>`;
   return `<div class="scrim dscrim" data-act="closeDrawer"></div><aside class="drawer-right cs-drawer" role="dialog" aria-modal="true" aria-label="${title}">
-    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('pin')}</span><div><h2>${title}</h2><p class="muted sm">${id ? 'Update the address, hours or status.' : 'Add a location for classes and staff.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
+    <header class="dl-head"><div class="dl-ti"><span class="dl-ic">${ico('pin')}</span><div><h2>${title}</h2><p class="muted sm">${id ? 'Update the profile and hours.' : 'Add a location for classes and staff.'}</p></div></div><button class="icon-btn" data-act="closeDrawer" aria-label="Close">${ico('x')}</button></header>
     <form class="dl-form" data-form="branch" data-id="${esc(id || '')}" autocomplete="off"><div class="dl-body cs-db">
       <div class="cs-sec">Branch details</div>
-      <div class="cs-g2">${cf('Branch name *', 'nm', b.name, { attr: 'placeholder="e.g. Main Club - Toul Kork"' })}${cf('Phone', 'phone', b.phone, { type: 'tel' })}</div>
+      ${cf('Branch name *', 'nm', b.name, { attr: 'placeholder="e.g. Main Club - Toul Kork"' })}
       <label class="cs-f"><span>City / address *</span><textarea name="address" rows="2" placeholder="Street, district, city" autocomplete="off">${esc(b.address || '')}</textarea></label>
+      <div class="cs-g2">${cf('Phone', 'phone', b.phone, { type: 'tel' })}${cf('Email', 'email', b.email, { type: 'email' })}</div>
+      <div class="cs-sec">Branch profile</div>
+      ${logoField('logo', b.logo, 'Branch logo', initials(b.name || 'Branch'))}
+      <div class="cp-tz"><label class="cs-f"><span>Timezone</span><select name="tz" data-noico>${tzOptions(b.tz || '', 'Same as club (' + ((TZ_LIST.find(t => t[0] === ((S.club && S.club.tz) || 'Asia/Phnom_Penh')) || [])[1] || 'Phnom Penh (UTC+7)') + ')')}</select></label></div>
       <div class="cs-sec">Operating hours</div>
       <div class="cs-g2">${cf('Mon\u2013Fri opens', 'wd0', b.wd[0], { type: 'time' })}${cf('Mon\u2013Fri closes', 'wd1', b.wd[1], { type: 'time' })}</div>
       <div class="cs-g2">${cf('Sat\u2013Sun opens', 'we0', b.we[0], { type: 'time' })}${cf('Sat\u2013Sun closes', 'we1', b.we[1], { type: 'time' })}</div>
@@ -2081,7 +2124,7 @@ function mEditMember(id) {
         <div class="cs-g2">${cf('First name *', 'first', d.first, { attr: 'maxlength="30" placeholder="e.g. Sokha"' })}${cf('Last name', 'last', d.last, { attr: 'maxlength="40" placeholder="e.g. Chan"' })}</div>
         <div class="cs-g2">${cf('Member ID', 'mid', m.id, { ro: true })}${cf('Plan', 'plan', e.tier + ' \u00b7 ' + e.term, { ro: true })}</div>
         <div class="cs-g2">${cf('Phone', 'phone', d.phone, { type: 'tel', attr: 'placeholder="e.g. 012 345 678"' })}${cf('Email or Telegram', 'contact', d.contact, { attr: 'placeholder="name@email.com or @username"' })}</div>
-        ${cf('ID number', 'idNo', d.idNo, { attr: 'maxlength="20" placeholder="National ID or passport"', hint: '4\u201320 letters, digits, spaces or dashes.' })}
+        ${cf('ID number', 'idNo', d.idNo, { attr: 'maxlength="20" placeholder="National ID or passport"' })}
         <input type="hidden" name="nm" value="${esc(m.name)}">
       </div>
       <div class="em-foot"><span class="cs-err" data-err></span><span class="row-actions"><button class="btn" type="button" data-act="close">Cancel</button>${gate('member.edit', '<button class="btn primary" type="submit">Save changes</button>')}</span></div>
@@ -2398,7 +2441,7 @@ function dManage(id) {
     ${over}${tabs}<div class="dl-body mg-body">${tab === 'ov' ? overview : tab === 'sub' ? sub : bk}</div></aside>`;
 }
 /* ---------- Settings page: Profile / Account / Notifications / Appearance ---------- */
-const ST_TABS_ALL = [['profile', 'Profile', 'users'], ['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['appearance', 'Appearance', 'sliders'], ['entitlements', 'Entitlements', 'shield', 'plan.manage'], ['hours', 'Club hours', 'clock', 'club.manage'], ['backup', 'Daily backup', 'sheet', 'club.manage']];
+const ST_TABS_ALL = [['profile', 'Profile', 'users'], ['account', 'Account', 'shield'], ['notifications', 'Notifications', 'bell'], ['appearance', 'Appearance', 'sliders'], ['club', 'Club settings', 'pin', 'club.manage'],['backup', 'Daily backup', 'sheet', 'club.manage']];
 const stTabs = () => ST_TABS_ALL.filter(t => !t[3] || can(t[3]));
 const NTYPE = { payment: ['Payments & refunds', 'Payments received, refunds and voided invoices'], promo: ['Promotions', 'Promo codes going live or ending'], checkin: ['Check-ins', 'Members tapping in at a gate'], checkout: ['Check-outs', 'Members tapping out'],
   alert: ['Alerts', 'Denied entries and suspended accounts'], freeze: ['Freeze requests', 'Requests waiting for a decision'], class: ['Class updates', 'Classes scheduled or cancelled'], user: ['Club & staff changes', 'Users, branches and rooms'] };
@@ -2411,7 +2454,7 @@ function stProfile() {
   return `<h3>${esc(tr('Profile'))}</h3><p class="muted sm st-sub">How you appear to the rest of the team.</p>
     ${uploader('profPhoto', !!prefs.photos[S.role], userAvatar(S.role), 'photoDel')}
     <form class="f st-form" data-form="stProfile" autocomplete="off">
-      <div class="two"><label>Full name<input type="text" value="${esc(u.name || r.user)}" disabled><small class="muted">Names are changed by an Admin so classes and records stay linked.</small></label>
+      <div class="two"><label>Full name<input type="text" value="${esc(u.name || r.user)}" disabled></label>
         <label>Role<input type="text" value="${esc(tr(r.label))}" disabled></label></div>
       <div class="two"><label>Email<input type="email" name="email" value="${esc(u.email || '')}" placeholder="name@riverside.club" maxlength="80"></label>
         <label>Phone<input type="tel" name="phone" value="${esc(u.phone || '')}" placeholder="012 345 678" maxlength="20"></label></div>
@@ -2480,17 +2523,6 @@ function stEntitlements() {
     + '<div class="st-list bk-tbl ent-cat"><table><thead><tr><th>Entitlement</th><th>Door / zone</th><th>How it\u2019s checked</th><th>Used by</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>' + rows + '</tbody></table></div>'
     + '<p class="muted sm">Built-in entitlements are locked. Custom ones can be renamed (plans, members\u2019 add-ons and past visits follow the new name) and deleted once no plan uses them.</p>';
 }
-function stHours() {
-  const H = S.hours, g = H.global.map((d, i) => '<div class="hr-row' + (d.closed ? ' closed' : '') + '"><b>' + HDAYS_L[i] + '</b><span class="hr-t">' + stTime('go' + i, d.open) + '<i>to</i>' + stTime('gc' + i, d.close) + '</span><label class="sw2" title="Open this day"><input type="checkbox" role="switch" name="gon' + i + '" data-act="hrDay" ' + (d.closed ? '' : 'checked') + ' aria-label="' + HDAYS_L[i] + ' open"><i></i><span class="sw-t">' + (d.closed ? 'Closed' : 'Open') + '</span></label></div>').join('');
-  const z = FAC.map(f => { const zz = H.zones[f.k], eff = hoursText(hoursAt(f.k, new Date()));
-    return '<div class="zn' + (zz.follow ? ' follow' : '') + '"><div class="zn-h"><div><b>' + esc(f.n) + '</b><div class="muted sm">' + esc(f.door) + ' \u00b7 today: ' + esc(eff) + '</div></div><label class="sw2" title="Follow club hours"><input type="checkbox" role="switch" name="zf_' + f.k + '" data-act="zFollow" ' + (zz.follow ? 'checked' : '') + ' aria-label="' + esc(f.n) + ' follows club hours"><i></i><span class="sw-t">Club hours</span></label></div>'
-      + '<div class="z-custom"><div class="hr-t">' + stTime('zo_' + f.k, zz.open) + '<i>to</i>' + stTime('zc_' + f.k, zz.close) + '</div><div class="hr-days" role="group" aria-label="Open days">' + HDAYS.map((d, i) => '<label class="hr-d"><input type="checkbox" name="zd_' + f.k + '_' + i + '" ' + (zz.days.includes(i) ? 'checked' : '') + '><span>' + d + '</span></label>').join('') + '</div></div></div>'; }).join('');
-  return '<h3>Club hours</h3><p class="muted sm st-sub">When the club and each zone are open. A zone can never be open while the club is closed.</p>'
-    + '<form class="f st-form" data-form="stHours" autocomplete="off"><div class="st-block"><div class="st-bh"><b>Club global hours</b><span class="muted sm">Opening hours for the whole club, per day of the week.</span></div><div class="hr-list">' + g + '</div></div>'
-    + '<div class="st-block"><div class="st-bh"><b>Zone / facility hours</b><span class="muted sm">Leave on \u201cClub hours\u201d, or give a zone its own hours and open days.</span></div><div class="zn-list">' + z + '</div></div>'
-    + '<div class="st-list">' + stRow('Enforce hours at card gates', 'Deny card taps outside opening hours with the reason \u201cOutside hours\u201d. Off = hours are informational only.', '<label class="sw2"><input type="checkbox" role="switch" name="enforce" ' + (H.enforce ? 'checked' : '') + ' aria-label="Enforce hours"><i></i></label>') + '</div>'
-    + '<p class="err" data-err role="alert"></p><div class="row-actions"><button class="btn primary" type="submit">Save hours</button><button class="btn" type="button" data-act="hrReset">Reset to defaults</button></div></form>';
-}
 function stBackup() {
   const b = S.backup, last = b.history[0], now = new Date(), due = !bkTodayAuto() && hhmm(now) < b.time ? 'today at ' + b.time : 'tomorrow at ' + b.time;
   const cf = (a, id) => ui.bkAsk === a + id, btn = (a, id, icon, label, cls) => { const ask = cf(a, id); return ia(a, id, ask ? 'tick' : icon, ask ? 'Confirm ' + label.toLowerCase() : label, ask ? 'ok ask' : cls); };
@@ -2505,8 +2537,8 @@ function stBackup() {
 }
 function pSettings() {
   const tabs = stTabs(), tab = tabs.some(t => t[0] === ui.stab) ? ui.stab : 'profile';
-  const body = { profile: stProfile, account: stAccount, notifications: stNotifications, appearance: stAppearance, entitlements: stEntitlements, hours: stHours, backup: stBackup }[tab]();
-  return `<div class="page-head"><div><h2>${esc(tr('Settings'))}</h2><p class="muted">Manage your profile, account, notifications and appearance${can('club.manage') ? ', plus club opening hours and daily backups' : ''}.</p></div>
+  const body = { profile: stProfile, account: stAccount, notifications: stNotifications, appearance: stAppearance, club: stClubSettings, entitlements: stEntitlements,backup: stBackup }[tab]();
+  return `<div class="page-head"><div><h2>${esc(tr('Settings'))}</h2><p class="muted">Manage your profile, account, notifications and appearance${can('club.manage') ? ', plus club settings and daily backups' : ''}.</p></div>
     <div class="row-actions"><button class="btn" data-act="settingsBack">${ico('arrowl')}Back</button></div></div>
   <div class="st-wrap"><nav class="st-nav" role="tablist" aria-label="Settings sections">${tabs.map(([k, l, ic]) => `<button type="button" role="tab" class="${tab === k ? 'on' : ''}" aria-selected="${tab === k}" data-act="stab" data-id="${k}">${ico(ic)}<span>${esc(tr(l))}</span></button>`).join('')}</nav>
     <section class="card pad st-pane" role="tabpanel">${body}</section></div>`;
@@ -2857,7 +2889,7 @@ function render() {
   if (ui.profile && !(ui.tab === 'members' && member(ui.profile))) ui.profile = null;
   $('#page').innerHTML = ui.settingsPage ? pSettings() : ui.profile ? pProfile(ui.profile) : TABS_FN[ui.tab]();
   const m = ui.modal;
-  $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), memEdit: () => mEditMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), delUsers: () => mDelUsers(), delBranches: () => mDelBranches(), delRooms: () => mDelRooms(), cancelClasses: () => mCancelClasses(), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPlans: () => mDelPlans(), delPromo: () => mDelPromo(m.id), delPromos: () => mDelPromos(), delDisc: () => mDelDisc(m.id), club: mClub, delClub: () => mDelClub(m.id) }[m.type])() : '';
+  $('#modalRoot').innerHTML = m ? ({ member: () => mMember(m.id), memEdit: () => mEditMember(m.id), book: () => mBook(m.id), roster: () => mRoster(m.id), sub: () => mSub(m.id), cancelClass: () => mCancelClass(m.id), delUsers: () => mDelUsers(), delBranches: () => mDelBranches(), delRooms: () => mDelRooms(), cancelClasses: () => mCancelClasses(), receipt: () => mReceipt(m.id), impResult: mImpResult,  quick: mQuick, logout: mLogout, delUser: () => mDelUser(m.id), delMember: () => mDelMember(m.id), delMembers: mDelMembers, resetAsk: mReset, delPlan: () => mDelPlan(m.id), delPlans: () => mDelPlans(), delPromo: () => mDelPromo(m.id), delPromos: () => mDelPromos(), delDisc: () => mDelDisc(m.id), delClub: () => mDelClub(m.id) }[m.type])() : '';
   const dw = ui.drawer, dkey = dw ? dw.type + ':' + (dw.id || '') : null, droot = $('#drawerRoot'), dbody = droot.querySelector('.dl-body'), dscroll = dbody ? dbody.scrollTop : 0;
   droot.classList.toggle('still', !!dkey && dkey === ui.dkey); ui.dkey = dkey;
   droot.innerHTML = dw ? (dw.type === 'manage' ? dManage(dw.id) : dw.type === 'class' ? dClass() : dw.type === 'plan' ? dPlan(dw.id) : dw.type === 'branch' ? dBranch(dw.id) : dw.type === 'room' ? dRoom(dw.id) : dw.type === 'promo' ? dPromo(dw.id) : dw.type === 'disc' ? dDisc(dw.id) : dw.type === 'assist' ? dAssist() : dUser(dw.id)) : '';
@@ -3043,6 +3075,7 @@ document.addEventListener('click', ev => {
     case 'memDelSel': { if (!can('member.delete')) return; const sel = memSel(), ids = S.members.filter(x => sel[x.id]).map(x => x.id); if (!ids.length) { ui.modal = null; render(); return; } const gone = [...new Set(ids.concat(...ids.map(i => deps(i).map(k => k.id))))], names = S.members.filter(x => ids.includes(x.id)).map(x => x.name); S.members = S.members.filter(x => !gone.includes(x.id)); S.freezes = S.freezes.filter(f => !gone.includes(f.memberId)); S.sessions.forEach(x => { x.booked = x.booked.filter(b => !gone.includes(b)); gone.forEach(g => delete x.att[g]); }); purgeMembers(gone); ui.msel = {}; audit('Members', ids.length + ' members deleted', names.slice(0, 4).join(', ') + (names.length > 4 ? ' +' + (names.length - 4) : '') + (gone.length > ids.length ? ' \u00b7 +' + (gone.length - ids.length) + ' dependents' : ''), null, ids.map(i => '-member: ' + i)); toast(ids.length + ' member' + (ids.length === 1 ? '' : 's') + ' deleted.', 'info'); ui.modal = null; render(); break; }
     case 'per': ui.rng = id; if (id === 'custom' && !ui.pfrom) { ui.pfrom = addDays(TODAY, -6); ui.pto = TODAY; } pgReset('shift'); render(); break;
     case 'utab': ui.utab = id; render(); break;
+    case 'lgDel': { const box = el.closest('[data-lg]'); if (box) lgSet(box, ''); break; }
     case 'uview': ui.uview = id; render(); break;
     case 'uSel': { const sel = usel(); sel[id] = !sel[id]; if (!sel[id]) delete sel[id]; $('#ubody').innerHTML = usersBody(); usSync(); const e = document.querySelector('#ubody [data-act="uSel"][data-id="' + id + '"] , #ubody input[data-act="uSel"][data-id="' + id + '"]'); if (e && e.focus) e.focus(); break; }
     case 'uTog': {
@@ -3092,7 +3125,6 @@ document.addEventListener('click', ev => {
     case 'rSelDelAsk': { if (!can('club.manage')) return toast(RBAC.needAction('club.manage'), 'err'); if (!rDeletable().length) return toast('None of the selected rooms can be deleted. Rooms with class sessions are protected.', 'err'); openModal('delRooms'); break; }
     case 'roomsDel': { if (!can('club.manage')) return; const b = S.branches.find(x => x.id === ui.brPage), list = rDeletable(); if (!b || !list.length) return; const ids = new Set(list.map(r => r.id)); b.rooms = b.rooms.filter(r => !ids.has(r.id)); ui.rsel = {}; audit('Club', 'Rooms deleted', list.length + ' room' + (list.length === 1 ? '' : 's') + ' \u00b7 ' + b.name); toast(list.length + ' room' + (list.length === 1 ? '' : 's') + ' deleted.'); ui.modal = null; render(); break; }
     case 'brTog': ui.brCol = Object.assign({}, ui.brCol, { [id]: !(ui.brCol || {})[id] }); render(); break;
-    case 'clubEdit': if (can('club.manage')) openModal('club', ''); break;
     case 'brNew': if (can('club.manage')) { ui.modal = null; ui.drawer = { type: 'branch', id: '' }; ui.dfocus = true; render(); } break;
     case 'brRooms': ui.modal = null; ui.drawer = null; ui.brPage = id; ui.rmq = ''; ui.rmst = 'all'; ui.rsel = {}; pgReset('rooms'); render(); window.scrollTo(0, 0); break;
     case 'brBack': ui.brPage = null; render(); window.scrollTo(0, 0); break;
@@ -3206,7 +3238,7 @@ document.addEventListener('click', ev => {
 });
 ['dragenter', 'dragover'].forEach(n => document.addEventListener(n, ev => { const u = ev.target.closest && ev.target.closest('.upl'); if (u) { ev.preventDefault(); u.classList.add('drag'); } }));
 ['dragleave', 'dragend'].forEach(n => document.addEventListener(n, ev => { const u = ev.target.closest && ev.target.closest('.upl'); if (u && !u.contains(ev.relatedTarget)) u.classList.remove('drag'); }));
-document.addEventListener('drop', ev => { const u = ev.target.closest && ev.target.closest('.upl'); if (!u) return; ev.preventDefault(); u.classList.remove('drag'); const f = ev.dataTransfer.files[0]; if (u.dataset.upl === 'photoIn') setObPhoto(f); else setProfPhoto(f); });
+document.addEventListener('drop', ev => { const u = ev.target.closest && ev.target.closest('.upl'); if (!u) return; ev.preventDefault(); u.classList.remove('drag'); const f = ev.dataTransfer.files[0]; if (u.hasAttribute('data-lg')) { if (!u.querySelector('.lg-file:disabled')) readPhoto(f, 192, d => lgSet(u, d)); } else if (u.dataset.upl === 'photoIn') setObPhoto(f); else setProfPhoto(f); });
 document.addEventListener('focusout', ev => { const t = ev.target; if (t.dataset && t.dataset.remark && ui.rkEdit === t.dataset.remark) { const [sid, mid] = t.dataset.remark.split('|'); if (!t.dataset.cancel) saveRemark(sid, mid, t.value); ui.rkEdit = null; rosRefresh(); } });
 document.addEventListener('keydown', ev => {
   const rt = ev.target; if (rt.dataset && rt.dataset.remark) { if (ev.key === 'Enter') { ev.preventDefault(); rt.blur(); } else if (ev.key === 'Escape') { rt.dataset.cancel = '1'; rt.blur(); } return; }
@@ -3251,13 +3283,31 @@ document.addEventListener('submit', ev => {
     if (diff.length) audit('Plans & promos', 'Access entitlement updated', nm + ' \u00b7 door: ' + door, null, diff);
     toast(nm + ' saved.'); render(); return;
   }
-  if (k === 'stHours') {
+  if (k === 'clubSet') {
     if (!can('club.manage')) return;
+    const sid = f.dataset.scope || '', b = sid ? S.branches.find(x => x.id === sid) : null;
+    if (sid && !b) return err(f, 'That branch no longer exists.');
+    const nm = E.nm.value.trim(), ad = E.address.value.trim();
+    if (!nm) return err(f, (b ? 'Branch' : 'Club') + ' name is required.');
+    if (b) {
+      if (S.branches.some(x => x.name.toLowerCase() === nm.toLowerCase() && x.id !== b.id)) return err(f, 'A branch with that name already exists.');
+      if (!ad) return err(f, 'Address is required.');
+      const bem = E.email.value.trim();
+      if (bem && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(bem)) return err(f, 'Enter a valid email address.');
+      if (!(E.wd0.value && E.wd1.value && E.we0.value && E.we1.value)) return err(f, 'Enter opening and closing times.');
+      if (E.wd1.value <= E.wd0.value || E.we1.value <= E.we0.value) return err(f, 'Closing time must be after opening time.');
+      Object.assign(b, { name: nm, address: ad, phone: E.phone.value.trim(), email: bem, logo: E.logo.value, tz: E.tz.value, wd: [E.wd0.value, E.wd1.value], we: [E.we0.value, E.we1.value] });
+      audit('Club', 'Branch settings updated', nm + ' \u00b7 ' + b.id); toast(nm + ' saved.'); render(); return;
+    }
+    const em = E.email.value.trim();
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return err(f, 'Enter a valid email address.');
     const g = []; for (let i = 0; i < 7; i++) { const o = E['go' + i].value, c = E['gc' + i].value, open = E['gon' + i].checked; if (open && !(o && c && o < c)) return err(f, HDAYS_L[i] + ': closing time must be after opening time.'); g.push({ open: o || '05:30', close: c || '22:00', closed: !open }); }
-    const zones = {}; for (const fc of FAC) { const follow = E['zf_' + fc.k].checked, o = E['zo_' + fc.k].value, c = E['zc_' + fc.k].value, days = HDAYS.map((d, i) => i).filter(i => E['zd_' + fc.k + '_' + i].checked); if (!follow) { if (!(o && c && o < c)) return err(f, fc.n + ': closing time must be after opening time.'); if (!days.length) return err(f, fc.n + ': pick at least one open day.'); } zones[fc.k] = { follow, open: o || '06:00', close: c || '21:00', days: days.length ? days : [0, 1, 2, 3, 4, 5, 6] }; }
+    const zones = S.hours.zones;
     const was = JSON.stringify(S.hours); S.hours = { enforce: E.enforce.checked, global: g, zones };
-    audit('Settings', 'Club hours updated', 'Global and zone opening hours' + (S.hours.enforce ? ' \u00b7 enforced at gates' : ''), null, was !== JSON.stringify(S.hours) ? ['-hours: previous', '+hours: updated'] : undefined);
-    toast('Club hours saved.'); render(); return;
+    Object.assign(S.club, { name: nm, address: ad, city: E.city.value.trim(), phone: E.phone.value.trim(), email: em, logo: E.logo.value, tz: E.tz.value });
+    audit('Club', 'Club settings updated', nm);
+    if (was !== JSON.stringify(S.hours)) audit('Settings', 'Club hours updated', 'Opening hours' + (S.hours.enforce ? ' \u00b7 enforced at gates' : ''), null, ['-hours: previous', '+hours: updated']);
+    toast('Club settings saved.'); render(); return;
   }
   if (k === 'stBackup') {
     if (!can('club.manage')) return;
@@ -3411,20 +3461,14 @@ document.addEventListener('submit', ev => {
     if (!can('member.edit')) return; const m = member(f.dataset.id), fac = E.fac.value; if (!m || !fac) return;
     m.access = [...new Set([...(m.access || []), fac])]; audit('Members', 'Access added', m.name + ' \u00b7 ' + m.id + ' \u00b7 ' + fac, null, ['+access: ' + fac]); toast(fac + ' access added for ' + m.name + '.'); render(); return;
   }
-  if (k === 'club') {
-    if (!can('club.manage')) return;
-    const nm = E.nm.value.trim(), em = E.email.value.trim();
-    if (!nm) return err(f, 'Club name is required.');
-    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return err(f, 'Enter a valid email address.');
-    Object.assign(S.club, { name: nm, tagline: E.tag.value.trim(), city: E.city.value.trim(), phone: E.phone.value.trim(), email: em });
-    notify('user', 'Club details updated', nm); ui.modal = null; render(); return;
-  }
   if (k === 'branch') {
     if (!can('club.manage')) return;
     const b = f.dataset.id ? S.branches.find(x => x.id === f.dataset.id) : null, nm = E.nm.value.trim(), ad = E.address.value.trim();
     if (!nm) return err(f, 'Branch name is required.');
     if (S.branches.some(x => x.name.toLowerCase() === nm.toLowerCase() && (!b || x.id !== b.id))) return err(f, 'A branch with that name already exists.');
     if (!ad) return err(f, 'City / address is required.');
+    const em = E.email.value.trim();
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return err(f, 'Enter a valid email address.');
     if (!(E.wd0.value && E.wd1.value && E.we0.value && E.we1.value)) return err(f, 'Enter opening and closing times.');
     if (E.wd1.value <= E.wd0.value || E.we1.value <= E.we0.value) return err(f, 'Closing time must be after opening time.');
     const newRooms = [];
@@ -3438,7 +3482,7 @@ document.addEventListener('submit', ev => {
         newRooms.push({ name: rn, type: row.querySelector('.rr-ty').value, max: rx ? +rx : null });
       }
     }
-    const data = { name: nm, address: ad, phone: E.phone.value.trim(), wd: [E.wd0.value, E.wd1.value], we: [E.we0.value, E.we1.value], khqr: E.khqr ? E.khqr.value.trim() : (b ? b.khqr || '' : ''), open: E.open ? E.open.checked : (b ? b.open : true) };
+    const data = { name: nm, address: ad, phone: E.phone.value.trim(), email: em, logo: E.logo ? E.logo.value : (b ? b.logo || '' : ''), tz: E.tz ? E.tz.value : (b ? b.tz || '' : ''), wd: [E.wd0.value, E.wd1.value], we: [E.we0.value, E.we1.value], khqr: E.khqr ? E.khqr.value.trim() : (b ? b.khqr || '' : ''), open: E.open ? E.open.checked : (b ? b.open : true) };
     const wantPrimary = !!(E.primary && E.primary.checked && !(b && b.primary));
     if (b) { Object.assign(b, data); audit('Club', 'Branch details updated', nm); if (wantPrimary) setPrimary(b); toast(nm + (wantPrimary ? ' saved and set as primary.' : ' saved.')); } else { const nb = Object.assign({ id: 'B-' + (S.seq.branch++), primary: false, rooms: [] }, data); newRooms.forEach(r => nb.rooms.push({ id: 'R-' + (S.seq.room++), name: r.name, type: r.type, max: r.max, state: 'active', created: TODAY })); S.branches.push(nb); if (newRooms.length) audit('Club', 'Rooms added', newRooms.length + ' room' + (newRooms.length === 1 ? '' : 's') + ' \u00b7 ' + nm); notify('user', 'Branch added', nm); if (wantPrimary) setPrimary(nb); toast(nm + (wantPrimary ? ' added as the primary branch.' : ' added.')); }
     ui.modal = null; ui.drawer = null; render(); return;
@@ -3606,6 +3650,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.cf && ui.cf) { const k = t.dataset.cf, prev = ui.cf[k]; ui.cf[k] = t.value; if (k === 'date') { const span = ui.cf.endDate && prev ? Math.max(0, Math.round((new Date(ui.cf.endDate + 'T00:00:00') - new Date(prev + 'T00:00:00')) / 864e5)) : 0; ui.cf.endDate = addDays(t.value, span); if (!ui.cf.recur) ui.cf.endDate = t.value; }
     if (k === 'endDate') { if (!t.value || t.value < ui.cf.date) ui.cf.endDate = ui.cf.date; if (ui.cf.endDate > ui.cf.date && !ui.cf.recur) { ui.cf.recur = true; ui.cf.days = [new Date(ui.cf.date + 'T00:00:00').getDay()]; } else if (ui.cf.endDate === ui.cf.date) ui.cf.recur = false; rerenderDrawer(); return; } if (k === 'branch') { const rs = classRooms(t.value), cs = branchCoaches(t.value); ui.cf.room = rs[0] || ''; if (!cs.includes(ui.cf.coach)) ui.cf.coach = cs[0] || ''; ui.cf.plans = ui.cf.plans.filter(p => { const tt = tier(p); return tt && tierAt(tt, t.value); }); if (!ui.cf.plans.length) ui.cf.plans = S.tiers.filter(tt => tierAt(tt, t.value)).map(tt => tt.name); rerenderDrawer(); return; }
     if (['coach', 'room', 'date', 'endDate', 'start', 'end', 'cap'].includes(k)) rerenderDrawer(); return; }
+  if (t.id === 'csScope') { ui.csScope = t.value; render(); return; }
   if (t.id === 'rmst') { ui.rmst = t.value; pgReset('rooms'); pgRefresh('rooms'); return; }
   if (t.id === 'bst') { ui.bst = t.value; pgReset('branches'); pgRefresh('branches'); return; }
   if (t.id === 'brm') { ui.brm = t.value; pgReset('branches'); pgRefresh('branches'); return; }
@@ -3623,6 +3668,7 @@ document.addEventListener('change', ev => {
   if (t.dataset.pref) { prefs[t.dataset.pref] = t.value; savePrefs(); applyTheme(); render(); return; }
   if (t.id === 'sbAvail') { ui.subAvail = t.checked; render(); return; }
   if (t.id === 'qbAvail') { ui.qb.avail = t.checked; render(); return; }
+  if (t.classList && t.classList.contains('lg-file')) { const box = t.closest('[data-lg]'), fl = t.files[0]; t.value = ''; readPhoto(fl, 192, d => lgSet(box, d)); return; }
   if (t.id === 'emPhoto') { emCapture(); const fl = t.files[0]; t.value = ''; readPhoto(fl, 160, d => { if (ui.em) { ui.em.photo = d; render(); } }); return; }
   if (t.id === 'profPhoto') { setProfPhoto(t.files[0]); return; }
   if (t.id === 'memImp') { const f = t.files[0]; t.value = ''; if (can('member.import')) memImportFile(f); return; }
